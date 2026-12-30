@@ -1,0 +1,190 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import { CaretDown, CheckCircle, WarningCircle } from '@phosphor-icons/react';
+
+const FAQ_ITEMS = [
+    {
+        question: 'Can I stream games live right now?',
+        answer: 'You are currently viewing the SkyPlay Cloud frontend preview. You can browse the catalog, save favorites, set up a local profile, and compare pricing plans. The live streaming backend is in preparation and coming soon.',
+    },
+    {
+        question: 'Do I need to download game files to my laptop or phone?',
+        answer: 'No. All game files and updates run on remote SkyPlay servers, so your local device stays free of massive installs.',
+    },
+    {
+        question: 'Which devices are planned to support SkyPlay Cloud?',
+        answer: 'Desktop PCs, laptops, tablets, smartphones, and Smart TVs via modern web browsers. Final device support will align with the streaming backend specifications at launch.',
+    },
+    {
+        question: 'How do Daily, Weekly, and Monthly passes work?',
+        answer: 'Plans are built for flexibility—starting at Rp 30.000 per day, Rp 150.000 per week, and Rp 250.000 per month with no annual commitment.',
+    },
+];
+
+export function SupportPage() {
+    const [openIndex, setOpenIndex] = useState<number | undefined>(0);
+    const [name, setName] = useState('');
+    const [email, setEmail] = useState('');
+    const [message, setMessage] = useState('');
+    const [errorText, setErrorText] = useState<string | undefined>(undefined);
+    const [submitted, setSubmitted] = useState(false);
+
+    function handleSubmit(event: FormEvent<HTMLFormElement>): void {
+        event.preventDefault();
+        if (!name.trim() || !email.trim() || !message.trim()) {
+            setErrorText('Please fill in your name, email address, and message first.');
+            setSubmitted(false);
+            return;
+        }
+        if (!email.includes('@')) {
+            setErrorText('Please enter a valid email address.');
+            setSubmitted(false);
+            return;
+        }
+        setErrorText(undefined);
+        setSubmitted(true);
+        setName('');
+        setEmail('');
+        setMessage('');
+    }
+
+    return (
+        <div className="mx-auto max-w-[1400px] px-4 py-12 sm:px-6 lg:px-10 lg:py-16">
+            <div className="max-w-2xl">
+                <p className="font-mono-tech text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--sp-accent)' }}>
+                    HELP CENTER
+                </p>
+                <h1 className="mt-2 font-display text-3xl sm:text-5xl" style={{ color: 'var(--sp-text)' }}>
+                    FAQ &amp; Support
+                </h1>
+                <p className="mt-3 text-sm leading-relaxed sm:text-base" style={{ color: 'var(--sp-text-muted)' }}>
+                    Find answers about how SkyPlay cloud gaming works or send a message directly to our team.
+                </p>
+            </div>
+
+            <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-12">
+                <div className="lg:col-span-7">
+                    <h2 className="font-display text-xl" style={{ color: 'var(--sp-text)' }}>
+                        Frequently asked questions
+                    </h2>
+                    <div className="mt-5 flex flex-col gap-3">
+                        {FAQ_ITEMS.map((item, idx) => {
+                            const isOpen = openIndex === idx;
+                            return (
+                                <div key={item.question} className="sp-surface chamfer-sm overflow-hidden">
+                                    <button
+                                        type="button"
+                                        onClick={() => setOpenIndex(isOpen ? undefined : idx)}
+                                        aria-expanded={isOpen}
+                                        className="flex min-h-14 w-full items-center justify-between gap-4 px-5 py-4 text-left font-semibold transition-colors"
+                                        style={{ color: 'var(--sp-text)' }}
+                                    >
+                                        <span className="text-sm sm:text-base">{item.question}</span>
+                                        <CaretDown
+                                            size={18}
+                                            weight="bold"
+                                            aria-hidden="true"
+                                            className="shrink-0 transition-transform"
+                                            style={{
+                                                color: 'var(--sp-accent)',
+                                                transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                                            }}
+                                        />
+                                    </button>
+                                    {isOpen && (
+                                        <div
+                                            className="border-t px-5 py-4 text-sm leading-relaxed"
+                                            style={{ borderColor: 'var(--sp-border)', color: 'var(--sp-text-muted)' }}
+                                        >
+                                            {item.answer}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                <div className="lg:col-span-5">
+                    <div className="sp-surface chamfer-md p-6 sm:p-8">
+                        <h2 className="font-display text-xl" style={{ color: 'var(--sp-text)' }}>
+                            Send us a message
+                        </h2>
+                        <p className="mt-2 text-xs" style={{ color: 'var(--sp-text-muted)' }}>
+                            Or email us directly at support@skyplaycloud.id
+                        </p>
+
+                        <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4" noValidate>
+                            <div className="flex flex-col gap-2">
+                                <label htmlFor="support-name" className="font-mono-tech text-xs font-semibold uppercase" style={{ color: 'var(--sp-text-muted)' }}>
+                                    Your name
+                                </label>
+                                <input
+                                    id="support-name"
+                                    type="text"
+                                    value={name}
+                                    onChange={(event) => setName(event.target.value)}
+                                    placeholder="Full name"
+                                    className="sp-panel chamfer-sm min-h-12 px-3.5 text-sm"
+                                    style={{ color: 'var(--sp-text)' }}
+                                />
+                            </div>
+
+                            <div className="flex flex-col gap-2">
+                                <label htmlFor="support-email" className="font-mono-tech text-xs font-semibold uppercase" style={{ color: 'var(--sp-text-muted)' }}>
+                                    Email address
+                                </label>
+                                <input
+                                    id="support-email"
+                                    type="email"
+                                    value={email}
+                                    onChange={(event) => setEmail(event.target.value)}
+                                    placeholder="email@example.com"
+                                    className="sp-panel chamfer-sm min-h-12 px-3.5 text-sm"
+                                    style={{ color: 'var(--sp-text)' }}
+                                />
+                            </div>
+
+                            <div className="flex flex-col gap-2">
+                                <label htmlFor="support-message" className="font-mono-tech text-xs font-semibold uppercase" style={{ color: 'var(--sp-text-muted)' }}>
+                                    Message or issue
+                                </label>
+                                <textarea
+                                    id="support-message"
+                                    rows={4}
+                                    value={message}
+                                    onChange={(event) => setMessage(event.target.value)}
+                                    placeholder="Write your question or issue details here..."
+                                    className="sp-panel chamfer-sm p-3.5 text-sm"
+                                    style={{ color: 'var(--sp-text)' }}
+                                />
+                            </div>
+
+                            {errorText && (
+                                <div role="alert" className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--sp-danger)' }}>
+                                    <WarningCircle size={16} weight="bold" aria-hidden="true" />
+                                    <span>{errorText}</span>
+                                </div>
+                            )}
+
+                            {submitted && (
+                                <div role="status" className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--sp-success)' }}>
+                                    <CheckCircle size={16} weight="bold" aria-hidden="true" />
+                                    <span>Message recorded for this preview session. Thanks for reaching out to SkyPlay.</span>
+                                </div>
+                            )}
+
+                            <button
+                                type="submit"
+                                className="sp-btn-primary chamfer-sm mt-2 flex min-h-12 items-center justify-center px-5 text-xs"
+                            >
+                                Send Message
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
