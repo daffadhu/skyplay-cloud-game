@@ -1,38 +1,100 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { MagnifyingGlass, SlidersHorizontal, XCircle } from '@phosphor-icons/react';
+import { CaretLeft, CaretRight, MagnifyingGlass, SlidersHorizontal, XCircle } from '@phosphor-icons/react';
 import { ALL_GENRES, GAMES_CATALOG, type GameGenre } from '../data/games.data';
 import { GameCard } from '../components/ui/game.card';
 
 type SortOption = 'title-asc' | 'year-desc' | 'year-asc';
+type PageToken = number | 'ellipsis';
+
+const GAMES_PER_PAGE = 12;
+
+function getPaginationTokens(currentPage: number, totalPages: number): PageToken[] {
+    if (totalPages <= 7) {
+        return Array.from({ length: totalPages }, (_, index) => index + 1);
+    }
+
+    const tokens: PageToken[] = [1];
+    const start = Math.max(2, currentPage - 1);
+    const end = Math.min(totalPages - 1, currentPage + 1);
+
+    if (start > 2) {
+        tokens.push('ellipsis');
+    }
+
+    for (let page = start; page <= end; page += 1) {
+        tokens.push(page);
+    }
+
+    if (end < totalPages - 1) {
+        tokens.push('ellipsis');
+    }
+
+    tokens.push(totalPages);
+    return tokens;
+}
 
 export function GamesPage() {
     const searchParams = useSearchParams();
     const router = useRouter();
     const pathname = usePathname() ?? '/games';
+    const catalogTopRef = useRef<HTMLDivElement>(null);
+
     const initialGenre = searchParams.get('genre');
     const validGenre = ALL_GENRES.find((genre) => genre === initialGenre);
+    const initialPageParam = Number.parseInt(searchParams.get('page') ?? '1', 10);
+    const initialPage = Number.isFinite(initialPageParam) && initialPageParam > 0 ? initialPageParam : 1;
 
     const [query, setQuery] = useState('');
     const [selectedGenre, setSelectedGenre] = useState<GameGenre | 'ALL'>(validGenre ?? 'ALL');
     const [sortBy, setSortBy] = useState<SortOption>('year-desc');
+    const [currentPage, setCurrentPage] = useState(initialPage);
     const [isRefreshing, setIsRefreshing] = useState(false);
+
+    function syncUrl(genre: GameGenre | 'ALL', page: number): void {
+        const params = new URLSearchParams();
+        if (genre !== 'ALL') {
+            params.set('genre', genre);
+        }
+        if (page > 1) {
+            params.set('page', String(page));
+        }
+        const queryString = params.toString();
+        router.replace(queryString ? `${pathname}?${queryString}` : pathname, { scroll: false });
+    }
+
+    function handleQueryChange(nextQuery: string): void {
+        setQuery(nextQuery);
+        setCurrentPage(1);
+        syncUrl(selectedGenre, 1);
+    }
+
+    function handleSortChange(nextSort: SortOption): void {
+        setSortBy(nextSort);
+        setCurrentPage(1);
+        syncUrl(selectedGenre, 1);
+    }
 
     function handleGenreSelect(genre: GameGenre | 'ALL'): void {
         setSelectedGenre(genre);
-        if (genre === 'ALL') {
-            router.replace(pathname, { scroll: false });
-        } else {
-            router.replace(`${pathname}?genre=${encodeURIComponent(genre)}`, { scroll: false });
-        }
+        setCurrentPage(1);
+        syncUrl(genre, 1);
+    }
+
+    function handlePageChange(nextPage: number): void {
+        setCurrentPage(nextPage);
+        syncUrl(selectedGenre, nextPage);
+        catalogTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     function handleResetFilters(): void {
         setQuery('');
-        handleGenreSelect('ALL');
+        setSelectedGenre('ALL');
         setSortBy('year-desc');
+        setCurrentPage(1);
+        syncUrl('ALL', 1);
     }
 
     function handleSimulateRefresh(): void {
@@ -65,8 +127,23 @@ export function GamesPage() {
         });
     }, [query, selectedGenre, sortBy]);
 
+    const totalPages = Math.max(1, Math.ceil(filteredGames.length / GAMES_PER_PAGE));
+    const safeCurrentPage = Math.min(currentPage, totalPages);
+    const startIndex = (safeCurrentPage - 1) * GAMES_PER_PAGE;
+    const paginatedGames = useMemo(
+        () => filteredGames.slice(startIndex, startIndex + GAMES_PER_PAGE),
+        [filteredGames, startIndex],
+    );
+    const paginationTokens = useMemo(
+        () => getPaginationTokens(safeCurrentPage, totalPages),
+        [safeCurrentPage, totalPages],
+    );
+
+    const visibleStart = filteredGames.length === 0 ? 0 : startIndex + 1;
+    const visibleEnd = Math.min(startIndex + GAMES_PER_PAGE, filteredGames.length);
+
     return (
-        <div className="mx-auto max-w-[1400px] px-4 py-10 sm:px-6 lg:px-10 lg:py-14">
+        <div ref={catalogTopRef} className="mx-auto max-w-[1400px] px-4 py-10 sm:px-6 lg:px-10 lg:py-14">
             <div className="flex flex-col justify-between gap-4 border-b pb-8 sm:flex-row sm:items-end" style={{ borderColor: 'var(--sp-border)' }}>
                 <div>
                     <p className="font-mono-tech text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--sp-accent)' }}>
@@ -76,7 +153,7 @@ export function GamesPage() {
                         Game Catalog
                     </h1>
                     <p className="mt-2 text-sm" style={{ color: 'var(--sp-text-muted)' }}>
-                        Showing {filteredGames.length} of {GAMES_CATALOG.length} Premium titles available in the preview lineup.
+                        Showing {visibleStart}–{visibleEnd} of {filteredGames.length} Premium titles available in the preview lineup.
                     </p>
                 </div>
 
@@ -100,14 +177,14 @@ export function GamesPage() {
                             size={18}
                             weight="bold"
                             aria-hidden="true"
-                            className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2"
-                            style={{ color: 'var(--sp-text-muted)' }}
+                            className="pointer-events-none absolute top-1/2 left-3.5 z-10 -translate-y-1/2"
+                            style={{ color: 'var(--sp-accent)' }}
                         />
                         <input
                             id="game-search-input"
                             type="search"
                             value={query}
-                            onChange={(event) => setQuery(event.target.value)}
+                            onChange={(event) => handleQueryChange(event.target.value)}
                             placeholder="Type a game name, e.g. Elden Ring or FromSoftware..."
                             className="sp-surface chamfer-sm min-h-12 w-full pr-4 pl-11 text-sm"
                             style={{ color: 'var(--sp-text)' }}
@@ -122,7 +199,7 @@ export function GamesPage() {
                     <select
                         id="game-sort-select"
                         value={sortBy}
-                        onChange={(event) => setSortBy(event.target.value as SortOption)}
+                        onChange={(event) => handleSortChange(event.target.value as SortOption)}
                         className="sp-surface chamfer-sm mt-2 min-h-12 w-full px-3.5 text-sm"
                         style={{ color: 'var(--sp-text)' }}
                     >
@@ -170,7 +247,7 @@ export function GamesPage() {
 
             {isRefreshing ? (
                 <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6" aria-live="polite" aria-label="Loading game catalog">
-                    {Array.from({ length: 12 }).map((_, idx) => (
+                    {Array.from({ length: GAMES_PER_PAGE }).map((_, idx) => (
                         <div key={idx} className="sp-surface chamfer-md aspect-[2/3] animate-pulse" />
                     ))}
                 </div>
@@ -192,11 +269,83 @@ export function GamesPage() {
                     </button>
                 </div>
             ) : (
-                <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 lg:gap-5">
-                    {filteredGames.map((game) => (
-                        <GameCard key={game.slug} game={game} />
-                    ))}
-                </div>
+                <>
+                    <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 lg:gap-5">
+                        {paginatedGames.map((game) => (
+                            <GameCard key={game.slug} game={game} />
+                        ))}
+                    </div>
+
+                    {totalPages > 1 && (
+                        <nav
+                            aria-label="Game catalog pagination"
+                            className="mt-10 flex flex-col items-center justify-between gap-4 border-t pt-6 sm:flex-row"
+                            style={{ borderColor: 'var(--sp-border)' }}
+                        >
+                            <p className="font-mono-tech text-xs uppercase tracking-wider" style={{ color: 'var(--sp-text-muted)' }}>
+                                Page {safeCurrentPage} of {totalPages}
+                            </p>
+
+                            <div className="flex flex-wrap items-center justify-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => handlePageChange(safeCurrentPage - 1)}
+                                    disabled={safeCurrentPage <= 1}
+                                    aria-label="Previous page"
+                                    className="sp-btn-outline chamfer-sm inline-flex min-h-11 items-center gap-1.5 px-3.5 text-xs"
+                                >
+                                    <CaretLeft size={16} weight="bold" aria-hidden="true" />
+                                    <span className="hidden sm:inline">Prev</span>
+                                </button>
+
+                                {paginationTokens.map((token, index) => {
+                                    if (token === 'ellipsis') {
+                                        return (
+                                            <span
+                                                key={`ellipsis-${index}`}
+                                                aria-hidden="true"
+                                                className="inline-flex min-h-11 min-w-9 items-center justify-center font-mono-tech text-xs"
+                                                style={{ color: 'var(--sp-text-muted)' }}
+                                            >
+                                                ...
+                                            </span>
+                                        );
+                                    }
+
+                                    const isActive = token === safeCurrentPage;
+                                    return (
+                                        <button
+                                            key={token}
+                                            type="button"
+                                            onClick={() => handlePageChange(token)}
+                                            aria-current={isActive ? 'page' : undefined}
+                                            aria-label={`Page ${token}`}
+                                            className="chamfer-sm inline-flex min-h-11 min-w-11 items-center justify-center border px-3 font-mono-tech text-xs font-semibold transition-colors"
+                                            style={{
+                                                backgroundColor: isActive ? 'var(--sp-accent)' : 'var(--sp-bg-elevated)',
+                                                borderColor: isActive ? 'var(--sp-accent)' : 'var(--sp-border)',
+                                                color: isActive ? 'var(--sp-accent-ink)' : 'var(--sp-text)',
+                                            }}
+                                        >
+                                            {token}
+                                        </button>
+                                    );
+                                })}
+
+                                <button
+                                    type="button"
+                                    onClick={() => handlePageChange(safeCurrentPage + 1)}
+                                    disabled={safeCurrentPage >= totalPages}
+                                    aria-label="Next page"
+                                    className="sp-btn-outline chamfer-sm inline-flex min-h-11 items-center gap-1.5 px-3.5 text-xs"
+                                >
+                                    <span className="hidden sm:inline">Next</span>
+                                    <CaretRight size={16} weight="bold" aria-hidden="true" />
+                                </button>
+                            </div>
+                        </nav>
+                    )}
+                </>
             )}
         </div>
     );
