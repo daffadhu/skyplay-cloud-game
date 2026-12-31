@@ -1,5 +1,7 @@
 import { headers } from 'next/headers';
 import { auth } from './auth';
+import { prisma } from './prisma';
+import { redisGet } from './redis';
 
 export interface ServerSessionUser {
     id: string;
@@ -19,13 +21,36 @@ export async function getServerSessionUser(): Promise<ServerSessionUser | undefi
         return undefined;
     }
 
-    const rawRole = (session.user as { role?: unknown }).role;
+    const revokedBeforeRaw = await redisGet(`auth:revoked_before:${session.user.id}`);
+    if (revokedBeforeRaw) {
+        const revokedBeforeMs = Number(revokedBeforeRaw);
+        const sessionCreatedMs = new Date(session.session.createdAt).getTime();
+        if (Number.isFinite(revokedBeforeMs) && sessionCreatedMs <= revokedBeforeMs) {
+            return undefined;
+        }
+    }
+
+    const dbUser = await prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            role: true,
+        },
+    });
+
+    if (!dbUser) {
+        return undefined;
+    }
+
     return {
-        id: session.user.id,
-        name: session.user.name,
-        email: session.user.email,
-        image: session.user.image ?? undefined,
-        role: typeof rawRole === 'string' ? rawRole : 'USER',
+        id: dbUser.id,
+        name: dbUser.name,
+        email: dbUser.email,
+        image: dbUser.image ?? undefined,
+        role: dbUser.role,
     };
 }
 
