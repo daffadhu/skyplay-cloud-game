@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Check, CheckCircle, Minus } from '@phosphor-icons/react';
+import { useRouter } from 'next/navigation';
+import { Check, CheckCircle, Minus, WarningCircle } from '@phosphor-icons/react';
 import { PRICING_PLANS, type PricingPlan } from '../data/games.data';
 import { useAccount } from '../context/account.context';
 import { useSound } from '../context/sound.context';
@@ -26,15 +27,46 @@ const COMPARISON_ROWS: ComparisonRow[] = [
 ];
 
 export function PricingPage() {
-    const { user, selectPlanLabel } = useAccount();
+    const router = useRouter();
+    const { user } = useAccount();
     const { playCue } = useSound();
     const [selectedPlan, setSelectedPlan] = useState<PricingPlan | undefined>(undefined);
+    const [loadingPlanId, setLoadingPlanId] = useState<string | undefined>(undefined);
+    const [checkoutError, setCheckoutError] = useState<string | undefined>(undefined);
 
-    function handleChoosePlan(plan: PricingPlan): void {
+    async function handleChoosePlan(plan: PricingPlan): Promise<void> {
         playCue('open');
         setSelectedPlan(plan);
-        if (user) {
-            selectPlanLabel(`${plan.name} (${plan.formattedPrice})`);
+        setCheckoutError(undefined);
+
+        if (!user) {
+            router.push('/login?redirect=/pricing');
+            return;
+        }
+
+        setLoadingPlanId(plan.id);
+        try {
+            const response = await fetch('/api/checkout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ planId: plan.id }),
+            });
+
+            const data = (await response.json()) as { redirectUrl?: string; error?: string };
+
+            if (!response.ok) {
+                setCheckoutError(data.error ?? 'Gagal memulai checkout. Coba lagi.');
+                return;
+            }
+
+            if (data.redirectUrl) {
+                window.location.href = data.redirectUrl;
+            }
+        } catch {
+            setCheckoutError('Tidak dapat terhubung ke server pembayaran. Coba lagi.');
+        } finally {
+            setLoadingPlanId(undefined);
         }
     }
 
@@ -55,21 +87,27 @@ export function PricingPage() {
 
             {selectedPlan && (
                 <div
-                    role="status"
+                    role={checkoutError ? 'alert' : 'status'}
                     aria-live="polite"
                     className="sp-panel chamfer-md mt-8 flex flex-col justify-between gap-4 border p-5 sm:flex-row sm:items-center"
-                    style={{ borderColor: 'var(--sp-accent)' }}
+                    style={{ borderColor: checkoutError ? 'var(--sp-danger)' : 'var(--sp-accent)' }}
                 >
                     <div className="flex items-start gap-3">
-                        <CheckCircle size={24} weight="bold" style={{ color: 'var(--sp-accent)' }} aria-hidden="true" />
+                        {checkoutError ? (
+                            <WarningCircle size={24} weight="bold" style={{ color: 'var(--sp-danger)' }} aria-hidden="true" />
+                        ) : (
+                            <CheckCircle size={24} weight="bold" style={{ color: 'var(--sp-accent)' }} aria-hidden="true" />
+                        )}
                         <div>
                             <p className="font-display text-base" style={{ color: 'var(--sp-text)' }}>
                                 Selected plan: {selectedPlan.name} ({selectedPlan.formattedPrice} {selectedPlan.periodLabel})
                             </p>
-                            <p className="mt-1 text-xs" style={{ color: 'var(--sp-text-muted)' }}>
-                                {user
-                                    ? 'Your plan preference has been saved to your local account profile. Payment checkout will open alongside the backend launch.'
-                                    : 'Sign in or create an account first to save your plan preference to your profile.'}
+                            <p className="mt-1 text-xs" style={{ color: checkoutError ? 'var(--sp-danger)' : 'var(--sp-text-muted)' }}>
+                                {checkoutError
+                                    ? checkoutError
+                                    : (user
+                                          ? 'Preparing your ShopeePay QRIS payment invoice...'
+                                          : 'Sign in or create an account first to purchase a plan.')}
                             </p>
                         </div>
                     </div>
@@ -86,6 +124,7 @@ export function PricingPage() {
                 {PRICING_PLANS.map((plan) => {
                     const isPicked = selectedPlan?.id === plan.id;
                     const isHighlighted = plan.recommended || isPicked;
+                    const isProcessing = loadingPlanId === plan.id;
 
                     return (
                         <article
@@ -153,10 +192,11 @@ export function PricingPage() {
 
                                 <button
                                     type="button"
-                                    onClick={() => handleChoosePlan(plan)}
-                                    className={`${isHighlighted ? 'sp-btn-primary' : 'sp-btn-outline'} chamfer-sm mt-8 flex min-h-12 w-full items-center justify-center px-5 text-xs`}
+                                    disabled={loadingPlanId !== undefined}
+                                    onClick={() => void handleChoosePlan(plan)}
+                                    className={`${isHighlighted ? 'sp-btn-primary' : 'sp-btn-outline'} chamfer-sm mt-8 flex min-h-12 w-full items-center justify-center px-5 text-xs disabled:opacity-60`}
                                 >
-                                    {isPicked ? 'Plan Selected' : `Choose ${plan.name}`}
+                                    {isProcessing ? 'Processing...' : `Choose ${plan.name}`}
                                 </button>
                             </div>
                         </article>
@@ -165,7 +205,7 @@ export function PricingPage() {
             </div>
 
             <p className="mt-8 text-center font-mono-tech text-xs" style={{ color: 'var(--sp-text-muted)' }}>
-                Payment integration will open alongside the SkyPlay Cloud streaming backend launch.
+                Supports instant QRIS payments (ShopeePay, GoPay, OVO, DANA, and Indonesian mobile banking) via GOREKK ShopeePay.
             </p>
 
             <section className="mt-16 border-t pt-12" style={{ borderColor: 'var(--sp-border)' }}>

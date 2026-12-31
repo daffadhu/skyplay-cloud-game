@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { CaretDown, CheckCircle, WarningCircle } from '@phosphor-icons/react';
+import { useAccount } from '../context/account.context';
 
 const FAQ_ITEMS = [
     {
         question: 'Can I stream games live right now?',
-        answer: 'You are currently viewing the SkyPlay Cloud frontend preview. You can browse the catalog, save favorites, set up a local profile, and compare pricing plans. The live streaming backend is in preparation and coming soon.',
+        answer: 'You can create an account, sync favorites, configure cloud session preferences, and select plans. The live GPU streaming orchestrator is in preparation and coming soon.',
     },
     {
         question: 'Do I need to download game files to my laptop or phone?',
@@ -23,30 +24,62 @@ const FAQ_ITEMS = [
 ];
 
 export function SupportPage() {
+    const { user } = useAccount();
     const [openIndex, setOpenIndex] = useState<number | undefined>(0);
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [message, setMessage] = useState('');
+    const [submitting, setSubmitting] = useState(false);
     const [errorText, setErrorText] = useState<string | undefined>(undefined);
-    const [submitted, setSubmitted] = useState(false);
+    const [ticketId, setTicketId] = useState<string | undefined>(undefined);
 
-    function handleSubmit(event: FormEvent<HTMLFormElement>): void {
+    useEffect(() => {
+        if (user) {
+            setName((prev) => prev || user.name);
+            setEmail((prev) => prev || user.email);
+        }
+    }, [user]);
+
+    async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
         event.preventDefault();
+        setErrorText(undefined);
+        setTicketId(undefined);
+
         if (!name.trim() || !email.trim() || !message.trim()) {
             setErrorText('Please fill in your name, email address, and message first.');
-            setSubmitted(false);
             return;
         }
         if (!email.includes('@')) {
             setErrorText('Please enter a valid email address.');
-            setSubmitted(false);
             return;
         }
-        setErrorText(undefined);
-        setSubmitted(true);
-        setName('');
-        setEmail('');
-        setMessage('');
+
+        setSubmitting(true);
+        try {
+            const response = await fetch('/api/support/tickets', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({
+                    name: name.trim(),
+                    email: email.trim(),
+                    message: message.trim(),
+                }),
+            });
+
+            const data = (await response.json()) as { ticket?: { id: string }; error?: string };
+            if (!response.ok) {
+                setErrorText(data.error ?? 'Failed to submit support ticket. Please try again.');
+                return;
+            }
+
+            setTicketId(data.ticket?.id ?? 'SUBMITTED');
+            setMessage('');
+        } catch {
+            setErrorText('Unable to reach the support server. Please try again.');
+        } finally {
+            setSubmitting(false);
+        }
     }
 
     return (
@@ -115,7 +148,7 @@ export function SupportPage() {
                             Or email us directly at support@skyplaycloud.id
                         </p>
 
-                        <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4" noValidate>
+                        <form onSubmit={(event) => void handleSubmit(event)} className="mt-6 flex flex-col gap-4" noValidate>
                             <div className="flex flex-col gap-2">
                                 <label htmlFor="support-name" className="font-mono-tech text-xs font-semibold uppercase" style={{ color: 'var(--sp-text-muted)' }}>
                                     Your name
@@ -168,18 +201,19 @@ export function SupportPage() {
                                 </div>
                             )}
 
-                            {submitted && (
+                            {ticketId && (
                                 <div role="status" className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--sp-success)' }}>
                                     <CheckCircle size={16} weight="bold" aria-hidden="true" />
-                                    <span>Message recorded for this preview session. Thanks for reaching out to SkyPlay.</span>
+                                    <span>Support ticket #{ticketId} received. Our team will follow up via email.</span>
                                 </div>
                             )}
 
                             <button
                                 type="submit"
-                                className="sp-btn-primary chamfer-sm mt-2 flex min-h-12 items-center justify-center px-5 text-xs"
+                                disabled={submitting}
+                                className="sp-btn-primary chamfer-sm mt-2 flex min-h-12 items-center justify-center px-5 text-xs disabled:opacity-60"
                             >
-                                Send Message
+                                {submitting ? 'Sending...' : 'Send Message'}
                             </button>
                         </form>
                     </div>

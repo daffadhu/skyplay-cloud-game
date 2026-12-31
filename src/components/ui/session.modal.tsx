@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle, CloudArrowUp, Desktop, DeviceMobile, GameController, GlobeHemisphereEast, Laptop, Television, X } from '@phosphor-icons/react';
 import type { GameItem } from '../../data/games.data';
+import { useAccount, type SessionPreference } from '../../context/account.context';
 import { useSound } from '../../context/sound.context';
 
 interface SessionModalProps {
@@ -11,14 +12,14 @@ interface SessionModalProps {
     onClose: () => void;
 }
 
-const TARGET_DEVICES = [
+const TARGET_DEVICES: Array<{ id: SessionPreference['targetDevice']; label: string; icon: typeof Desktop }> = [
     { id: 'desktop', label: 'Desktop / Browser', icon: Desktop },
     { id: 'laptop', label: 'Laptop', icon: Laptop },
     { id: 'mobile', label: 'Smartphone', icon: DeviceMobile },
     { id: 'tv', label: 'Smart TV', icon: Television },
 ];
 
-const SERVER_NODES = [
+const SERVER_NODES: Array<{ id: SessionPreference['serverNode']; label: string }> = [
     { id: 'jkt', label: 'Jakarta (ID-01)' },
     { id: 'sgp', label: 'Singapore (SG-01)' },
     { id: 'tyo', label: 'Tokyo (JP-01)' },
@@ -28,11 +29,22 @@ const RESOLUTIONS = ['1080p · 60 FPS', '1440p · 60 FPS', '4K · 60 FPS'];
 
 export function SessionModal({ game, onClose }: SessionModalProps) {
     const { playCue } = useSound();
-    const [selectedDevice, setSelectedDevice] = useState('desktop');
-    const [selectedNode, setSelectedNode] = useState(SERVER_NODES[0].id);
+    const { user, sessionPreference, saveSessionPreference } = useAccount();
+    const [selectedDevice, setSelectedDevice] = useState<SessionPreference['targetDevice']>('desktop');
+    const [selectedNode, setSelectedNode] = useState<SessionPreference['serverNode']>('jkt');
     const [selectedRes, setSelectedRes] = useState(RESOLUTIONS[0]);
     const [controllerMode, setControllerMode] = useState('Keyboard & Mouse');
+    const [saving, setSaving] = useState(false);
     const [queued, setQueued] = useState(false);
+
+    useEffect(() => {
+        if (sessionPreference) {
+            setSelectedDevice(sessionPreference.targetDevice);
+            setSelectedNode(sessionPreference.serverNode);
+            setControllerMode(sessionPreference.inputMode);
+            setSelectedRes(sessionPreference.resolution);
+        }
+    }, [sessionPreference]);
 
     useEffect(() => {
         setQueued(false);
@@ -50,6 +62,22 @@ export function SessionModal({ game, onClose }: SessionModalProps) {
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [game, onClose]);
+
+    async function handleSavePreferences(): Promise<void> {
+        playCue('open');
+        setSaving(true);
+        try {
+            await saveSessionPreference({
+                targetDevice: selectedDevice,
+                serverNode: selectedNode,
+                inputMode: controllerMode,
+                resolution: selectedRes,
+            });
+            setQueued(true);
+        } finally {
+            setSaving(false);
+        }
+    }
 
     const activeNodeLabel = SERVER_NODES.find((node) => node.id === selectedNode)?.label ?? SERVER_NODES[0].label;
 
@@ -81,7 +109,7 @@ export function SessionModal({ game, onClose }: SessionModalProps) {
                         <div className="flex items-start justify-between gap-4">
                             <div>
                                 <p className="font-mono-tech text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--sp-accent)' }}>
-                                    CLOUD SESSION PREVIEW
+                                    CLOUD SESSION PREFERENCES
                                 </p>
                                 <h2 id="session-modal-title" className="mt-1 font-display text-xl sm:text-2xl" style={{ color: 'var(--sp-text)' }}>
                                     {game.title}
@@ -106,8 +134,9 @@ export function SessionModal({ game, onClose }: SessionModalProps) {
                                 color: 'var(--sp-text)',
                             }}
                         >
-                            The game streaming backend is currently in preparation (Coming Soon). Configure your target
-                            device, server node, and input preferences below to save them to your local session history.
+                            {user
+                                ? 'Live GPU streaming is coming soon. Your device, server node, and quality preferences below are synced directly to your SkyPlay account.'
+                                : 'Live GPU streaming is coming soon. Sign in to sync these session preferences across all your devices.'}
                         </div>
 
                         <div className="mt-5">
@@ -247,21 +276,19 @@ export function SessionModal({ game, onClose }: SessionModalProps) {
                             >
                                 <CheckCircle size={22} weight="bold" style={{ color: 'var(--sp-success)' }} aria-hidden="true" />
                                 <span>
-                                    Preferences saved: {activeNodeLabel} · {selectedRes} · {controllerMode}.
+                                    Preferences saved{user ? ' to your account' : ''}: {activeNodeLabel} · {selectedRes} · {controllerMode}.
                                 </span>
                             </div>
                         ) : (
                             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        playCue('open');
-                                        setQueued(true);
-                                    }}
-                                    className="sp-btn-primary chamfer-sm flex min-h-12 flex-1 items-center justify-center gap-2 px-5 text-xs"
+                                    disabled={saving}
+                                    onClick={() => void handleSavePreferences()}
+                                    className="sp-btn-primary chamfer-sm flex min-h-12 flex-1 items-center justify-center gap-2 px-5 text-xs disabled:opacity-60"
                                 >
                                     <CloudArrowUp size={18} weight="bold" aria-hidden="true" />
-                                    <span>Save Session Preferences</span>
+                                    <span>{saving ? 'Saving...' : 'Save Session Preferences'}</span>
                                 </button>
                                 <button
                                     type="button"

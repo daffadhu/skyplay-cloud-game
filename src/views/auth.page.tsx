@@ -6,17 +6,15 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import {
     CheckCircle,
-    DeviceMobile,
-    EnvelopeSimple,
     Eye,
     EyeSlash,
     WarningCircle,
 } from '@phosphor-icons/react';
+import { authClient } from '@/lib/auth-client';
 import { useAccount } from '../context/account.context';
 import { GAMES_CATALOG, type GameItem } from '../data/games.data';
 
 type AuthMode = 'login' | 'register' | 'forgot';
-type AuthMethod = 'email' | 'phone';
 
 interface AuthPageProps {
     mode: AuthMode;
@@ -28,7 +26,6 @@ interface AuthFeedback {
 }
 
 const BACKDROP_SLIDES: GameItem[] = GAMES_CATALOG.filter((game) => game.sections.includes('hero')).slice(0, 6);
-const DEMO_OTP_CODE = '482910';
 
 const MODE_COPY: Record<AuthMode, { sideTitle: string; cardTitle: string; subtitle: string; submitLabel: string }> = {
     login: {
@@ -46,7 +43,7 @@ const MODE_COPY: Record<AuthMode, { sideTitle: string; cardTitle: string; subtit
     forgot: {
         sideTitle: 'Recover your access',
         cardTitle: 'Reset password',
-        subtitle: 'Enter your account email and we will prepare a reset link in preview mode.',
+        subtitle: 'Enter your account email and we will send a password reset link to your inbox.',
         submitLabel: 'Send reset link',
     },
 };
@@ -87,19 +84,26 @@ function FacebookMark() {
 
 export function AuthPage({ mode }: AuthPageProps) {
     const router = useRouter();
-    const { loginDemo } = useAccount();
+    const { refreshProfile } = useAccount();
+
+    const [callbackUrl, setCallbackUrl] = useState('/dashboard');
+
+    useEffect(() => {
+        const redirectParam = new URLSearchParams(window.location.search).get('redirect');
+        if (redirectParam && redirectParam.startsWith('/')) {
+            setCallbackUrl(redirectParam);
+        }
+    }, []);
 
     const [activeSlideIndex, setActiveSlideIndex] = useState(0);
-    const [method, setMethod] = useState<AuthMethod>('email');
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
-    const [phone, setPhone] = useState('');
-    const [otpCode, setOtpCode] = useState('');
-    const [otpSent, setOtpSent] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [socialLoading, setSocialLoading] = useState<'google' | 'facebook' | undefined>(undefined);
     const [feedback, setFeedback] = useState<AuthFeedback | undefined>(undefined);
 
     const isRegister = mode === 'register';
@@ -117,20 +121,31 @@ export function AuthPage({ mode }: AuthPageProps) {
         return () => window.clearInterval(timerId);
     }, []);
 
-    function handleSwitchMethod(nextMethod: AuthMethod): void {
-        setMethod(nextMethod);
+    async function handleSocialSignIn(provider: 'google' | 'facebook'): Promise<void> {
         setFeedback(undefined);
-        setOtpSent(false);
-        setOtpCode('');
+        setSocialLoading(provider);
+        try {
+            const result = await authClient.signIn.social({
+                provider,
+                callbackURL: callbackUrl,
+            });
+            if (result?.error) {
+                setFeedback({
+                    tone: 'error',
+                    text: result.error.message || `Gagal login dengan ${provider === 'google' ? 'Google' : 'Facebook'}.`,
+                });
+            }
+        } catch {
+            setFeedback({
+                tone: 'error',
+                text: `Gagal menghubungkan ke ${provider === 'google' ? 'Google' : 'Facebook'} OAuth. Pastikan kredensial OAuth sudah terisi di .env.local.`,
+            });
+        } finally {
+            setSocialLoading(undefined);
+        }
     }
 
-    function handleSocialPreview(provider: 'Google' | 'Facebook'): void {
-        const providerSlug = provider.toLowerCase();
-        loginDemo(`${provider} Player`, `player.${providerSlug}@skyplay.preview`);
-        router.push('/dashboard');
-    }
-
-    function handleSubmit(event: FormEvent<HTMLFormElement>): void {
+    async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
         event.preventDefault();
         setFeedback(undefined);
 
@@ -139,38 +154,31 @@ export function AuthPage({ mode }: AuthPageProps) {
                 setFeedback({ tone: 'error', text: 'Enter a valid email address to reset your password.' });
                 return;
             }
-            setFeedback({
-                tone: 'info',
-                text: `Preview mode: reset link prepared for ${email.trim()}. Check your inbox or return to sign in.`,
-            });
-            return;
-        }
-
-        if (method === 'phone') {
-            const digitsOnly = phone.replace(/\D/g, '');
-            if (digitsOnly.length < 9) {
-                setFeedback({ tone: 'error', text: 'Enter a valid phone number (e.g. +628123456789).' });
-                return;
-            }
-            if (!otpSent) {
-                setOtpSent(true);
+            setSubmitting(true);
+            try {
+                const result = await authClient.requestPasswordReset({
+                    email: email.trim(),
+                    redirectTo: `${window.location.origin}/login`,
+                });
+                if (result?.error) {
+                    setFeedback({
+                        tone: 'error',
+                        text: result.error.message || 'Gagal mengirim tautan reset password.',
+                    });
+                    return;
+                }
                 setFeedback({
                     tone: 'info',
-                    text: `Preview SMS code sent to ${phone.trim()}. Use code ${DEMO_OTP_CODE} to continue.`,
+                    text: `Jika email ${email.trim()} terdaftar, tautan reset password telah dikirim ke inbox kamu.`,
                 });
-                return;
+            } catch {
+                setFeedback({
+                    tone: 'error',
+                    text: 'Tidak dapat menghubungi server autentikasi. Coba lagi.',
+                });
+            } finally {
+                setSubmitting(false);
             }
-            if (otpCode.trim().length !== 6) {
-                setFeedback({ tone: 'error', text: `Enter the 6-digit verification code (preview: ${DEMO_OTP_CODE}).` });
-                return;
-            }
-            if (otpCode.trim() !== DEMO_OTP_CODE) {
-                setFeedback({ tone: 'error', text: `Verification code mismatch. Use ${DEMO_OTP_CODE} for preview.` });
-                return;
-            }
-            const displayName = isRegister && name.trim().length >= 2 ? name.trim() : `Player ${digitsOnly.slice(-4)}`;
-            loginDemo(displayName, `${digitsOnly}@phone.skyplay.preview`);
-            router.push('/dashboard');
             return;
         }
 
@@ -191,14 +199,47 @@ export function AuthPage({ mode }: AuthPageProps) {
             return;
         }
 
-        const displayName = isRegister ? name.trim() : email.split('@')[0];
-        loginDemo(displayName, email);
-        router.push('/dashboard');
-    }
+        setSubmitting(true);
+        try {
+            if (isRegister) {
+                const result = await authClient.signUp.email({
+                    name: name.trim(),
+                    email: email.trim(),
+                    password,
+                });
+                if (result?.error) {
+                    setFeedback({
+                        tone: 'error',
+                        text: result.error.message || 'Gagal membuat akun. Email mungkin sudah terdaftar.',
+                    });
+                    return;
+                }
+            } else {
+                const result = await authClient.signIn.email({
+                    email: email.trim(),
+                    password,
+                });
+                if (result?.error) {
+                    setFeedback({
+                        tone: 'error',
+                        text: result.error.message || 'Email atau password salah.',
+                    });
+                    return;
+                }
+            }
 
-    const submitButtonLabel = method === 'phone' && !isForgot
-        ? (otpSent ? 'Verify & continue' : 'Send code')
-        : copy.submitLabel;
+            await refreshProfile();
+            router.push(callbackUrl);
+            router.refresh();
+        } catch {
+            setFeedback({
+                tone: 'error',
+                text: 'Tidak dapat menghubungi server autentikasi. Pastikan database berjalan.',
+            });
+        } finally {
+            setSubmitting(false);
+        }
+    }
 
     return (
         <section className="sp-auth-stage grid grid-cols-1 items-center lg:grid-cols-[1.2fr_1fr]">
@@ -301,48 +342,7 @@ export function AuthPage({ mode }: AuthPageProps) {
                         {copy.subtitle}
                     </p>
 
-                    {!isForgot && (
-                        <div
-                            className="mt-5 grid grid-cols-2 gap-2 p-1"
-                            style={{
-                                backgroundColor: 'var(--sp-bg-panel)',
-                                border: '1px solid var(--sp-border)',
-                            }}
-                            role="tablist"
-                            aria-label="Authentication method"
-                        >
-                            <button
-                                type="button"
-                                role="tab"
-                                aria-selected={method === 'email'}
-                                onClick={() => handleSwitchMethod('email')}
-                                className="chamfer-sm flex min-h-10 items-center justify-center gap-2 font-mono-tech text-xs font-semibold uppercase tracking-wider transition-colors"
-                                style={{
-                                    backgroundColor: method === 'email' ? 'var(--sp-accent)' : 'transparent',
-                                    color: method === 'email' ? 'var(--sp-accent-ink)' : 'var(--sp-text-muted)',
-                                }}
-                            >
-                                <EnvelopeSimple size={15} weight="bold" aria-hidden="true" />
-                                <span>Email</span>
-                            </button>
-                            <button
-                                type="button"
-                                role="tab"
-                                aria-selected={method === 'phone'}
-                                onClick={() => handleSwitchMethod('phone')}
-                                className="chamfer-sm flex min-h-10 items-center justify-center gap-2 font-mono-tech text-xs font-semibold uppercase tracking-wider transition-colors"
-                                style={{
-                                    backgroundColor: method === 'phone' ? 'var(--sp-accent)' : 'transparent',
-                                    color: method === 'phone' ? 'var(--sp-accent-ink)' : 'var(--sp-text-muted)',
-                                }}
-                            >
-                                <DeviceMobile size={15} weight="bold" aria-hidden="true" />
-                                <span>Phone</span>
-                            </button>
-                        </div>
-                    )}
-
-                    <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-3.5" noValidate>
+                    <form onSubmit={(event) => void handleSubmit(event)} className="mt-5 flex flex-col gap-3.5" noValidate>
                         {isRegister && (
                             <div className="flex flex-col gap-1.5">
                                 <label
@@ -364,143 +364,95 @@ export function AuthPage({ mode }: AuthPageProps) {
                             </div>
                         )}
 
-                        {method === 'phone' && !isForgot ? (
-                            <>
-                                <div className="flex flex-col gap-1.5">
-                                    <label
-                                        htmlFor="auth-phone"
-                                        className="font-mono-tech text-[11px] font-semibold uppercase tracking-wider"
+                        <div className="flex flex-col gap-1.5">
+                            <label
+                                htmlFor="auth-email"
+                                className="font-mono-tech text-[11px] font-semibold uppercase tracking-wider"
+                                style={{ color: 'var(--sp-text-muted)' }}
+                            >
+                                Email address
+                            </label>
+                            <input
+                                id="auth-email"
+                                type="email"
+                                value={email}
+                                onChange={(event) => setEmail(event.target.value)}
+                                placeholder="Email (Gmail or other)"
+                                autoComplete="email"
+                                className="sp-auth-input chamfer-sm min-h-12 px-3.5 text-sm"
+                            />
+                        </div>
+
+                        {!isForgot && (
+                            <div className="flex flex-col gap-1.5">
+                                <label
+                                    htmlFor="auth-password"
+                                    className="font-mono-tech text-[11px] font-semibold uppercase tracking-wider"
+                                    style={{ color: 'var(--sp-text-muted)' }}
+                                >
+                                    Password
+                                </label>
+                                <div className="relative">
+                                    <input
+                                        id="auth-password"
+                                        type={showPassword ? 'text' : 'password'}
+                                        value={password}
+                                        onChange={(event) => setPassword(event.target.value)}
+                                        placeholder="At least 6 characters"
+                                        autoComplete={isRegister ? 'new-password' : 'current-password'}
+                                        className="sp-auth-input chamfer-sm min-h-12 w-full pr-12 pl-3.5 text-sm"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPassword((prev) => !prev)}
+                                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                        className="absolute top-0 right-0 flex h-12 w-12 items-center justify-center"
                                         style={{ color: 'var(--sp-text-muted)' }}
                                     >
-                                        Phone number
-                                    </label>
-                                    <input
-                                        id="auth-phone"
-                                        type="tel"
-                                        value={phone}
-                                        onChange={(event) => setPhone(event.target.value)}
-                                        placeholder="+628123456789"
-                                        autoComplete="tel"
-                                        className="sp-auth-input chamfer-sm min-h-12 px-3.5 text-sm"
-                                    />
+                                        {showPassword ? (
+                                            <EyeSlash size={18} weight="bold" aria-hidden="true" />
+                                        ) : (
+                                            <Eye size={18} weight="bold" aria-hidden="true" />
+                                        )}
+                                    </button>
                                 </div>
+                            </div>
+                        )}
 
-                                {otpSent && (
-                                    <div className="flex flex-col gap-1.5">
-                                        <label
-                                            htmlFor="auth-otp"
-                                            className="font-mono-tech text-[11px] font-semibold uppercase tracking-wider"
-                                            style={{ color: 'var(--sp-text-muted)' }}
-                                        >
-                                            6-digit verification code
-                                        </label>
-                                        <input
-                                            id="auth-otp"
-                                            type="text"
-                                            inputMode="numeric"
-                                            maxLength={6}
-                                            value={otpCode}
-                                            onChange={(event) => setOtpCode(event.target.value)}
-                                            placeholder={DEMO_OTP_CODE}
-                                            autoComplete="one-time-code"
-                                            className="sp-auth-input chamfer-sm min-h-12 px-3.5 font-mono-tech text-sm tracking-[0.25em]"
-                                        />
-                                    </div>
-                                )}
-                            </>
-                        ) : (
-                            <>
-                                <div className="flex flex-col gap-1.5">
-                                    <label
-                                        htmlFor="auth-email"
-                                        className="font-mono-tech text-[11px] font-semibold uppercase tracking-wider"
+                        {isRegister && (
+                            <div className="flex flex-col gap-1.5">
+                                <label
+                                    htmlFor="auth-confirm-password"
+                                    className="font-mono-tech text-[11px] font-semibold uppercase tracking-wider"
+                                    style={{ color: 'var(--sp-text-muted)' }}
+                                >
+                                    Confirm password
+                                </label>
+                                <div className="relative">
+                                    <input
+                                        id="auth-confirm-password"
+                                        type={showConfirmPassword ? 'text' : 'password'}
+                                        value={confirmPassword}
+                                        onChange={(event) => setConfirmPassword(event.target.value)}
+                                        placeholder="Repeat your password"
+                                        autoComplete="new-password"
+                                        className="sp-auth-input chamfer-sm min-h-12 w-full pr-12 pl-3.5 text-sm"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowConfirmPassword((prev) => !prev)}
+                                        aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                                        className="absolute top-0 right-0 flex h-12 w-12 items-center justify-center"
                                         style={{ color: 'var(--sp-text-muted)' }}
                                     >
-                                        Email address
-                                    </label>
-                                    <input
-                                        id="auth-email"
-                                        type="email"
-                                        value={email}
-                                        onChange={(event) => setEmail(event.target.value)}
-                                        placeholder="Email (Gmail or other)"
-                                        autoComplete="email"
-                                        className="sp-auth-input chamfer-sm min-h-12 px-3.5 text-sm"
-                                    />
+                                        {showConfirmPassword ? (
+                                            <EyeSlash size={18} weight="bold" aria-hidden="true" />
+                                        ) : (
+                                            <Eye size={18} weight="bold" aria-hidden="true" />
+                                        )}
+                                    </button>
                                 </div>
-
-                                {!isForgot && (
-                                    <div className="flex flex-col gap-1.5">
-                                        <label
-                                            htmlFor="auth-password"
-                                            className="font-mono-tech text-[11px] font-semibold uppercase tracking-wider"
-                                            style={{ color: 'var(--sp-text-muted)' }}
-                                        >
-                                            Password
-                                        </label>
-                                        <div className="relative">
-                                            <input
-                                                id="auth-password"
-                                                type={showPassword ? 'text' : 'password'}
-                                                value={password}
-                                                onChange={(event) => setPassword(event.target.value)}
-                                                placeholder="At least 6 characters"
-                                                autoComplete={isRegister ? 'new-password' : 'current-password'}
-                                                className="sp-auth-input chamfer-sm min-h-12 w-full pr-12 pl-3.5 text-sm"
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowPassword((prev) => !prev)}
-                                                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                                                className="absolute top-0 right-0 flex h-12 w-12 items-center justify-center"
-                                                style={{ color: 'var(--sp-text-muted)' }}
-                                            >
-                                                {showPassword ? (
-                                                    <EyeSlash size={18} weight="bold" aria-hidden="true" />
-                                                ) : (
-                                                    <Eye size={18} weight="bold" aria-hidden="true" />
-                                                )}
-                                            </button>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {isRegister && (
-                                    <div className="flex flex-col gap-1.5">
-                                        <label
-                                            htmlFor="auth-confirm-password"
-                                            className="font-mono-tech text-[11px] font-semibold uppercase tracking-wider"
-                                            style={{ color: 'var(--sp-text-muted)' }}
-                                        >
-                                            Confirm password
-                                        </label>
-                                        <div className="relative">
-                                            <input
-                                                id="auth-confirm-password"
-                                                type={showConfirmPassword ? 'text' : 'password'}
-                                                value={confirmPassword}
-                                                onChange={(event) => setConfirmPassword(event.target.value)}
-                                                placeholder="Repeat your password"
-                                                autoComplete="new-password"
-                                                className="sp-auth-input chamfer-sm min-h-12 w-full pr-12 pl-3.5 text-sm"
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowConfirmPassword((prev) => !prev)}
-                                                aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                                                className="absolute top-0 right-0 flex h-12 w-12 items-center justify-center"
-                                                style={{ color: 'var(--sp-text-muted)' }}
-                                            >
-                                                {showConfirmPassword ? (
-                                                    <EyeSlash size={18} weight="bold" aria-hidden="true" />
-                                                ) : (
-                                                    <Eye size={18} weight="bold" aria-hidden="true" />
-                                                )}
-                                            </button>
-                                        </div>
-                                    </div>
-                                )}
-                            </>
+                            </div>
                         )}
 
                         {feedback && (
@@ -520,9 +472,10 @@ export function AuthPage({ mode }: AuthPageProps) {
 
                         <button
                             type="submit"
-                            className="sp-btn-primary chamfer-sm mt-1 flex min-h-12 items-center justify-center px-5 text-xs"
+                            disabled={submitting || socialLoading !== undefined}
+                            className="sp-btn-primary chamfer-sm mt-1 flex min-h-12 items-center justify-center px-5 text-xs disabled:opacity-60"
                         >
-                            {submitButtonLabel}
+                            {submitting ? 'Please wait...' : copy.submitLabel}
                         </button>
                     </form>
 
@@ -542,30 +495,28 @@ export function AuthPage({ mode }: AuthPageProps) {
                             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                                 <button
                                     type="button"
-                                    onClick={() => handleSocialPreview('Google')}
-                                    className="sp-auth-social-btn chamfer-sm flex min-h-11 items-center justify-center gap-2.5 px-3 text-xs font-semibold"
+                                    disabled={submitting || socialLoading !== undefined}
+                                    onClick={() => void handleSocialSignIn('google')}
+                                    className="sp-auth-social-btn chamfer-sm flex min-h-11 items-center justify-center gap-2.5 px-3 text-xs font-semibold disabled:opacity-60"
                                 >
                                     <GoogleMark />
-                                    <span>Google</span>
+                                    <span>{socialLoading === 'google' ? 'Redirecting...' : 'Google'}</span>
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => handleSocialPreview('Facebook')}
-                                    className="sp-auth-social-btn chamfer-sm flex min-h-11 items-center justify-center gap-2.5 px-3 text-xs font-semibold"
+                                    disabled={submitting || socialLoading !== undefined}
+                                    onClick={() => void handleSocialSignIn('facebook')}
+                                    className="sp-auth-social-btn chamfer-sm flex min-h-11 items-center justify-center gap-2.5 px-3 text-xs font-semibold disabled:opacity-60"
                                 >
                                     <FacebookMark />
-                                    <span>Facebook</span>
+                                    <span>{socialLoading === 'facebook' ? 'Redirecting...' : 'Facebook'}</span>
                                 </button>
                             </div>
                         </>
                     )}
 
-                    <p className="mt-4 text-[11px] leading-relaxed" style={{ color: 'var(--sp-text-muted)' }}>
-                        Frontend preview mode: account session is stored locally in your browser.
-                    </p>
-
                     <div
-                        className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs"
+                        className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs"
                         style={{ borderColor: 'var(--sp-border)', color: 'var(--sp-text-muted)' }}
                     >
                         <Link

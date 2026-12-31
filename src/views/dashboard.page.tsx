@@ -1,13 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { ClockCounterClockwise, Heart, SignOut, UserCircle } from '@phosphor-icons/react';
+import { useRouter } from 'next/navigation';
+import { ClockCounterClockwise, Crown, Heart, SignOut, UserCircle } from '@phosphor-icons/react';
 import { useAccount } from '../context/account.context';
 import { GAMES_CATALOG } from '../data/games.data';
 import { GameCard } from '../components/ui/game.card';
 
 export function DashboardPage() {
-    const { user, favoriteSlugs, recentSlugs, logout } = useAccount();
+    const router = useRouter();
+    const { user, subscription, favoriteSlugs, recentSlugs, isLoading, logout } = useAccount();
 
     const favoriteGames = favoriteSlugs
         .map((slug) => GAMES_CATALOG.find((game) => game.slug === slug))
@@ -17,26 +19,62 @@ export function DashboardPage() {
         .map((slug) => GAMES_CATALOG.find((game) => game.slug === slug))
         .filter((game): game is NonNullable<typeof game> => game !== undefined);
 
+    async function handleSignOut(): Promise<void> {
+        await logout();
+        router.push('/login');
+        router.refresh();
+    }
+
+    const formattedExpiry = subscription
+        ? new Date(subscription.endsAt).toLocaleDateString('id-ID', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+          })
+        : undefined;
+
     return (
         <div className="mx-auto max-w-[1400px] px-4 py-12 sm:px-6 lg:px-10 lg:py-16">
             <div className="sp-surface chamfer-lg flex flex-col justify-between gap-6 p-6 sm:flex-row sm:items-center sm:p-8">
                 <div className="flex items-center gap-4">
-                    <span
-                        className="chamfer-sm flex h-14 w-14 shrink-0 items-center justify-center"
-                        style={{ backgroundColor: 'var(--sp-accent-surface)', color: 'var(--sp-accent)' }}
-                    >
-                        <UserCircle size={32} weight="bold" aria-hidden="true" />
-                    </span>
+                    {user?.image ? (
+                        <img
+                            src={user.image}
+                            alt={user.name}
+                            referrerPolicy="no-referrer"
+                            className="chamfer-sm h-14 w-14 shrink-0 object-cover"
+                        />
+                    ) : (
+                        <span
+                            className="chamfer-sm flex h-14 w-14 shrink-0 items-center justify-center"
+                            style={{ backgroundColor: 'var(--sp-accent-surface)', color: 'var(--sp-accent)' }}
+                        >
+                            <UserCircle size={32} weight="bold" aria-hidden="true" />
+                        </span>
+                    )}
                     <div>
                         <p className="font-mono-tech text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--sp-accent)' }}>
                             PLAYER PROFILE
                         </p>
                         <h1 className="mt-1 font-display text-2xl sm:text-3xl" style={{ color: 'var(--sp-text)' }}>
-                            {user ? user.name : 'Guest Mode (Local)'}
+                            {isLoading ? 'Loading profile...' : (user ? user.name : 'Guest Mode')}
                         </h1>
                         <p className="mt-1 font-mono-tech text-xs" style={{ color: 'var(--sp-text-muted)' }}>
-                            {user ? `${user.email} · Plan: ${user.planLabel}` : 'Sign in to save your plan preferences and account details to your profile.'}
+                            {user
+                                ? `${user.email} · Plan: ${user.planLabel}`
+                                : 'Sign in to save your plan preferences and account details to your profile.'}
                         </p>
+                        {subscription && (
+                            <p
+                                className="mt-1.5 inline-flex items-center gap-1.5 font-mono-tech text-xs font-semibold"
+                                style={{ color: 'var(--sp-success)' }}
+                            >
+                                <Crown size={14} weight="bold" aria-hidden="true" />
+                                <span>
+                                    Active · {subscription.remainingDays} days left (until {formattedExpiry})
+                                </span>
+                            </p>
+                        )}
                     </div>
                 </div>
 
@@ -44,11 +82,11 @@ export function DashboardPage() {
                     {user ? (
                         <>
                             <Link href="/pricing" className="sp-btn-primary chamfer-sm inline-flex min-h-11 items-center px-5 text-xs">
-                                Change Plan
+                                {subscription ? 'Extend Plan' : 'Choose Plan'}
                             </Link>
                             <button
                                 type="button"
-                                onClick={logout}
+                                onClick={() => void handleSignOut()}
                                 className="sp-btn-outline chamfer-sm inline-flex min-h-11 items-center gap-2 px-4 text-xs"
                             >
                                 <SignOut size={16} weight="bold" aria-hidden="true" />

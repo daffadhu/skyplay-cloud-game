@@ -1,31 +1,62 @@
 'use client';
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { authClient } from '@/lib/auth-client';
+
+export interface AccountSubscription {
+    planId: string;
+    planName: string;
+    status: string;
+    startsAt: string;
+    endsAt: string;
+    remainingDays: number;
+}
+
+export interface SessionPreference {
+    targetDevice: 'desktop' | 'laptop' | 'mobile' | 'tv';
+    serverNode: 'jkt' | 'sgp' | 'tyo';
+    inputMode: string;
+    resolution: string;
+}
 
 export interface AccountUser {
+    id: string;
     name: string;
     email: string;
+    image?: string;
+    role: string;
     planLabel: string;
+}
+
+interface MeApiResponse {
+    user: AccountUser;
+    subscription?: AccountSubscription;
+    favoriteSlugs: string[];
+    recentSlugs: string[];
+    sessionPreference?: SessionPreference;
 }
 
 interface AccountContextValue {
     user: AccountUser | undefined;
+    subscription: AccountSubscription | undefined;
+    sessionPreference: SessionPreference | undefined;
     favoriteSlugs: string[];
     recentSlugs: string[];
-    loginDemo: (name: string, email: string) => void;
-    logout: () => void;
+    isLoading: boolean;
+    logout: () => Promise<void>;
     toggleFavorite: (slug: string) => void;
     recordRecent: (slug: string) => void;
-    selectPlanLabel: (planLabel: string) => void;
+    saveSessionPreference: (pref: SessionPreference) => Promise<boolean>;
+    refreshProfile: () => Promise<void>;
 }
 
-const USER_KEY = 'skyplay_user';
-const FAVORITES_KEY = 'skyplay_favorites';
-const RECENT_KEY = 'skyplay_recent';
+const GUEST_FAVORITES_KEY = 'skyplay_favorites';
+const GUEST_RECENT_KEY = 'skyplay_recent';
+const LEGACY_USER_KEY = 'skyplay_user';
 
 const AccountContext = createContext<AccountContextValue | undefined>(undefined);
 
-function readStringArray(key: string): string[] {
+function readGuestStringArray(key: string): string[] {
     try {
         const raw = window.localStorage.getItem(key);
         if (!raw) {
@@ -41,117 +72,224 @@ function readStringArray(key: string): string[] {
     }
 }
 
-function readStoredUser(): AccountUser | undefined {
-    try {
-        const raw = window.localStorage.getItem(USER_KEY);
-        if (!raw) {
-            return undefined;
-        }
-        const parsed: unknown = JSON.parse(raw);
-        if (
-            parsed &&
-            typeof parsed === 'object' &&
-            'name' in parsed &&
-            'email' in parsed &&
-            'planLabel' in parsed
-        ) {
-            const record = parsed as Record<string, unknown>;
-            if (
-                typeof record.name === 'string' &&
-                typeof record.email === 'string' &&
-                typeof record.planLabel === 'string'
-            ) {
-                return {
-                    name: record.name,
-                    email: record.email,
-                    planLabel: record.planLabel,
-                };
-            }
-        }
-        return undefined;
-    } catch {
-        return undefined;
-    }
-}
-
 export function AccountProvider({ children }: { children: ReactNode }) {
+    const { data: sessionData, isPending: isSessionPending } = authClient.useSession();
     const [user, setUser] = useState<AccountUser | undefined>(undefined);
+    const [subscription, setSubscription] = useState<AccountSubscription | undefined>(undefined);
+    const [sessionPreference, setSessionPreference] = useState<SessionPreference | undefined>(undefined);
     const [favoriteSlugs, setFavoriteSlugs] = useState<string[]>([]);
     const [recentSlugs, setRecentSlugs] = useState<string[]>([]);
-    const isHydratedRef = useRef(false);
+    const [isProfileLoading, setIsProfileLoading] = useState(false);
+    const migratedUserIdRef = useRef<string | undefined>(undefined);
 
-    useEffect(() => {
-        setUser(readStoredUser());
-        setFavoriteSlugs(readStringArray(FAVORITES_KEY));
-        setRecentSlugs(readStringArray(RECENT_KEY));
-        isHydratedRef.current = true;
+    const sessionUserId = sessionData?.user?.id;
+
+    const refreshProfile = useCallback(async () => {
+        setIsProfileLoading(true);
+        try {
+            const response = await fetch('/api/me', { credentials: 'include' });
+            if (!response.ok) {
+                setUser(undefined);
+                setSubscription(undefined);
+                setSessionPreference(undefined);
+                return;
+            }
+            const data = (await response.json()) as MeApiResponse;
+            setUser(data.user);
+            setSubscription(data.subscription);
+            setSessionPreference(data.sessionPreference);
+            setFavoriteSlugs(data.favoriteSlugs);
+            setRecentSlugs(data.recentSlugs);
+        } catch {
+            // Keep existing state on transient network errors
+        } finally {
+            setIsProfileLoading(false);
+        }
     }, []);
 
     useEffect(() => {
-        if (!isHydratedRef.current) {
-            return;
+        // Clean up legacy localStorage user preview key
+        try {
+            window.localStorage.removeItem(LEGACY_USER_KEY);
+        } catch {
+            // Ignore storage errors
         }
-        if (user) {
-            window.localStorage.setItem(USER_KEY, JSON.stringify(user));
-        } else {
-            window.localStorage.removeItem(USER_KEY);
-        }
-    }, [user]);
+    }, []);
 
     useEffect(() => {
-        if (!isHydratedRef.current) {
+        if (isSessionPending) {
             return;
         }
-        window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(favoriteSlugs));
-    }, [favoriteSlugs]);
 
-    useEffect(() => {
-        if (!isHydratedRef.current) {
+        if (!sessionUserId) {
+            setUser(undefined);
+            setSubscription(undefined);
+            setSessionPreference(undefined);
+            setFavoriteSlugs(readGuestStringArray(GUEST_FAVORITES_KEY));
+            setRecentSlugs(readGuestStringArray(GUEST_RECENT_KEY));
             return;
         }
-        window.localStorage.setItem(RECENT_KEY, JSON.stringify(recentSlugs));
-    }, [recentSlugs]);
 
-    function loginDemo(name: string, email: string): void {
-        setUser({
-            name: name.trim() || 'SkyPlay Player',
-            email: email.trim(),
-            planLabel: 'No active plan',
-        });
-    }
+        let cancelled = false;
 
-    function logout(): void {
-        setUser(undefined);
-    }
+        async function hydrateAndMigrate(): Promise<void> {
+            // Migrate any guest favorites/recent from localStorage on first login
+            if (migratedUserIdRef.current !== sessionUserId) {
+                migratedUserIdRef.current = sessionUserId;
+                const guestFavorites = readGuestStringArray(GUEST_FAVORITES_KEY);
+                const guestRecent = readGuestStringArray(GUEST_RECENT_KEY);
 
-    function toggleFavorite(slug: string): void {
-        setFavoriteSlugs((prev) => (prev.includes(slug) ? prev.filter((item) => item !== slug) : [slug, ...prev]));
-    }
-
-    function recordRecent(slug: string): void {
-        setRecentSlugs((prev) => [slug, ...prev.filter((item) => item !== slug)].slice(0, 8));
-    }
-
-    function selectPlanLabel(planLabel: string): void {
-        setUser((prev) => {
-            if (!prev) {
-                return prev;
+                if (guestFavorites.length > 0 || guestRecent.length > 0) {
+                    await Promise.allSettled([
+                        ...guestFavorites.map((slug) =>
+                            fetch('/api/favorites', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                credentials: 'include',
+                                body: JSON.stringify({ slug }),
+                            }),
+                        ),
+                        ...guestRecent.map((slug) =>
+                            fetch('/api/recent', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                credentials: 'include',
+                                body: JSON.stringify({ slug }),
+                            }),
+                        ),
+                    ]);
+                    try {
+                        window.localStorage.removeItem(GUEST_FAVORITES_KEY);
+                        window.localStorage.removeItem(GUEST_RECENT_KEY);
+                    } catch {
+                        // Ignore storage errors
+                    }
+                }
             }
-            return { ...prev, planLabel };
-        });
-    }
+
+            if (!cancelled) {
+                await refreshProfile();
+            }
+        }
+
+        void hydrateAndMigrate();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isSessionPending, sessionUserId, refreshProfile]);
+
+    const logout = useCallback(async () => {
+        try {
+            await authClient.signOut();
+        } finally {
+            setUser(undefined);
+            setSubscription(undefined);
+            setSessionPreference(undefined);
+            setFavoriteSlugs([]);
+            setRecentSlugs([]);
+        }
+    }, []);
+
+    const toggleFavorite = useCallback(
+        (slug: string) => {
+            const exists = favoriteSlugs.includes(slug);
+            const nextSlugs = exists
+                ? favoriteSlugs.filter((item) => item !== slug)
+                : [slug, ...favoriteSlugs];
+            setFavoriteSlugs(nextSlugs);
+
+            if (!user) {
+                try {
+                    window.localStorage.setItem(GUEST_FAVORITES_KEY, JSON.stringify(nextSlugs));
+                } catch {
+                    // Ignore storage errors
+                }
+                return;
+            }
+
+            const request = exists
+                ? fetch(`/api/favorites/${encodeURIComponent(slug)}`, {
+                      method: 'DELETE',
+                      credentials: 'include',
+                  })
+                : fetch('/api/favorites', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      credentials: 'include',
+                      body: JSON.stringify({ slug }),
+                  });
+
+            void request.catch(() => {
+                void refreshProfile();
+            });
+        },
+        [favoriteSlugs, user, refreshProfile],
+    );
+
+    const recordRecent = useCallback(
+        (slug: string) => {
+            setRecentSlugs((prev) => {
+                const next = [slug, ...prev.filter((item) => item !== slug)].slice(0, 8);
+                if (!user) {
+                    try {
+                        window.localStorage.setItem(GUEST_RECENT_KEY, JSON.stringify(next));
+                    } catch {
+                        // Ignore storage errors
+                    }
+                }
+                return next;
+            });
+
+            if (user) {
+                void fetch('/api/recent', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ slug }),
+                }).catch(() => {
+                    // Non-fatal recent sync error
+                });
+            }
+        },
+        [user],
+    );
+
+    const saveSessionPreference = useCallback(
+        async (pref: SessionPreference): Promise<boolean> => {
+            setSessionPreference(pref);
+            if (!user) {
+                return true;
+            }
+            try {
+                const response = await fetch('/api/preferences/session', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify(pref),
+                });
+                return response.ok;
+            } catch {
+                return false;
+            }
+        },
+        [user],
+    );
 
     return (
         <AccountContext.Provider
             value={{
                 user,
+                subscription,
+                sessionPreference,
                 favoriteSlugs,
                 recentSlugs,
-                loginDemo,
+                isLoading: isSessionPending || isProfileLoading,
                 logout,
                 toggleFavorite,
                 recordRecent,
-                selectPlanLabel,
+                saveSessionPreference,
+                refreshProfile,
             }}
         >
             {children}
