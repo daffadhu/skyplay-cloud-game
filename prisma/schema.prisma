@@ -1,0 +1,208 @@
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+    USER
+    ADMIN
+}
+
+enum SubscriptionStatus {
+    ACTIVE
+    EXPIRED
+    CANCELED
+}
+
+enum TransactionStatus {
+    PENDING
+    PAID
+    FAILED
+    EXPIRED
+}
+
+enum SupportTicketStatus {
+    OPEN
+    IN_PROGRESS
+    RESOLVED
+}
+
+model User {
+    id            String   @id
+    name          String
+    email         String   @unique
+    emailVerified Boolean  @default(false) @map("email_verified")
+    image         String?
+    phone         String?
+    role          UserRole @default(USER)
+    createdAt     DateTime @default(now()) @map("created_at")
+    updatedAt     DateTime @updatedAt @map("updated_at")
+
+    sessions          Session[]
+    accounts          Account[]
+    favorites         UserFavorite[]
+    recentGames       UserRecentGame[]
+    sessionPreference UserSessionPreference?
+    subscriptions     Subscription[]
+    transactions      Transaction[]
+    supportTickets    SupportTicket[]
+
+    @@map("users")
+}
+
+model Session {
+    id        String   @id
+    expiresAt DateTime @map("expires_at")
+    token     String   @unique
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+    ipAddress String?  @map("ip_address")
+    userAgent String?  @map("user_agent")
+    userId    String   @map("user_id")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
+    @@map("sessions")
+}
+
+model Account {
+    id                    String    @id
+    accountId             String    @map("account_id")
+    providerId            String    @map("provider_id")
+    userId                String    @map("user_id")
+    accessToken           String?   @map("access_token")
+    refreshToken          String?   @map("refresh_token")
+    idToken               String?   @map("id_token")
+    accessTokenExpiresAt  DateTime? @map("access_token_expires_at")
+    refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at")
+    scope                 String?
+    password              String?
+    createdAt             DateTime  @default(now()) @map("created_at")
+    updatedAt             DateTime  @updatedAt @map("updated_at")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
+    @@map("accounts")
+}
+
+model Verification {
+    id         String    @id
+    identifier String
+    value      String
+    expiresAt  DateTime  @map("expires_at")
+    createdAt  DateTime? @default(now()) @map("created_at")
+    updatedAt  DateTime? @updatedAt @map("updated_at")
+
+    @@index([identifier])
+    @@map("verifications")
+}
+
+model UserFavorite {
+    id        String   @id @default(cuid())
+    userId    String   @map("user_id")
+    gameSlug  String   @map("game_slug")
+    createdAt DateTime @default(now()) @map("created_at")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, gameSlug])
+    @@index([userId])
+    @@map("user_favorites")
+}
+
+model UserRecentGame {
+    id       String   @id @default(cuid())
+    userId   String   @map("user_id")
+    gameSlug String   @map("game_slug")
+    viewedAt DateTime @default(now()) @map("viewed_at")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, gameSlug])
+    @@index([userId, viewedAt(sort: Desc)])
+    @@map("user_recent_games")
+}
+
+model UserSessionPreference {
+    id           String   @id @default(cuid())
+    userId       String   @unique @map("user_id")
+    targetDevice String   @default("desktop") @map("target_device")
+    serverNode   String   @default("jkt") @map("server_node")
+    inputMode    String   @default("Keyboard & Mouse") @map("input_mode")
+    resolution   String   @default("1080p · 60 FPS") @map("resolution")
+    updatedAt    DateTime @updatedAt @map("updated_at")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@map("user_session_preferences")
+}
+
+model Plan {
+    id           String  @id
+    name         String
+    priceIdr     Int     @map("price_idr")
+    durationDays Int     @map("duration_days")
+    isActive     Boolean @default(true) @map("is_active")
+
+    subscriptions Subscription[]
+    transactions  Transaction[]
+
+    @@map("plans")
+}
+
+model Subscription {
+    id        String             @id @default(cuid())
+    userId    String             @map("user_id")
+    planId    String             @map("plan_id")
+    status    SubscriptionStatus @default(ACTIVE)
+    startsAt  DateTime           @map("starts_at")
+    endsAt    DateTime           @map("ends_at")
+    createdAt DateTime           @default(now()) @map("created_at")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+    plan Plan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+    @@index([userId, status, endsAt])
+    @@map("subscriptions")
+}
+
+model Transaction {
+    id            String            @id @default(cuid())
+    orderId       String            @unique @map("order_id")
+    userId        String            @map("user_id")
+    planId        String            @map("plan_id")
+    amountIdr     Int               @map("amount_idr")
+    paymentMethod String?           @map("payment_method")
+    status        TransactionStatus @default(PENDING)
+    gatewayRef    String?           @map("gateway_ref")
+    paidAt        DateTime?         @map("paid_at")
+    createdAt     DateTime          @default(now()) @map("created_at")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+    plan Plan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+    @@index([userId, createdAt(sort: Desc)])
+    @@map("transactions")
+}
+
+model SupportTicket {
+    id        String              @id @default(cuid())
+    userId    String?             @map("user_id")
+    name      String
+    email     String
+    message   String
+    status    SupportTicketStatus @default(OPEN)
+    createdAt DateTime            @default(now()) @map("created_at")
+
+    user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+    @@index([userId])
+    @@index([status, createdAt(sort: Desc)])
+    @@map("support_tickets")
+}
