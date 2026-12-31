@@ -50,6 +50,7 @@ model User {
     subscriptions     Subscription[]
     transactions      Transaction[]
     supportTickets    SupportTicket[]
+    adminAuditLogs    AdminAuditLog[]
 
     @@map("users")
 }
@@ -205,4 +206,50 @@ model SupportTicket {
     @@index([userId])
     @@index([status, createdAt(sort: Desc)])
     @@map("support_tickets")
+}
+
+model AdminAuditLog {
+    id         String   @id @default(cuid())
+    adminId    String?  @map("admin_id")
+    adminEmail String   @map("admin_email")
+    action     String
+    targetType String   @map("target_type")
+    targetId   String   @map("target_id")
+    metadata   Json?
+    ipAddress  String?  @map("ip_address")
+    createdAt  DateTime @default(now()) @map("created_at")
+
+    admin User? @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+    @@index([createdAt(sort: Desc)])
+    @@index([action])
+    @@index([adminId])
+    @@map("admin_audit_logs")
+}
+
+model Game {
+    id            String   @id @default(cuid())
+    slug          String   @unique
+    previousSlugs String[] @default([]) @map("previous_slugs")
+    steamAppId    Int?     @map("steam_app_id")
+    title         String
+    genres        String[] @default([])
+    releaseYear   Int      @map("release_year")
+    developer     String
+    tier          String   @default("Premium")
+    summary       String
+    heroImage     String   @map("hero_image")
+    headerImage   String   @map("header_image")
+    coverImage    String   @map("cover_image")
+    gameplayImage String   @map("gameplay_image")
+    trailerUrl    String?  @map("trailer_url")
+    sections      String[] @default([])
+    isPublished   Boolean  @default(true) @map("is_published")
+    sortOrder     Int      @default(0) @map("sort_order")
+    createdAt     DateTime @default(now()) @map("created_at")
+    updatedAt     DateTime @updatedAt @map("updated_at")
+
+    @@index([isPublished, sortOrder])
+    @@index([steamAppId])
+    @@map("games")
 }
