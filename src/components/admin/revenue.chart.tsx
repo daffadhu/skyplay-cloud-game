@@ -1,8 +1,9 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { formatIdr } from '@/lib/admin-format';
+import { useHydratedReducedMotion } from '@/components/admin/admin.primitives';
 
 export interface RevenuePoint {
     dateKey: string;
@@ -56,7 +57,7 @@ export function RevenueChart({
     totalAllTimeIdr,
     loading,
 }: RevenueChartProps) {
-    const prefersReducedMotion = useReducedMotion();
+    const prefersReducedMotion = useHydratedReducedMotion();
     const gradientId = useId();
     const [activeIndex, setActiveIndex] = useState<number | undefined>(undefined);
 

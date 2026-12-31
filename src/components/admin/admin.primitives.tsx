@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { CaretLeft, CaretRight, CheckCircle, WarningCircle, X } from '@phosphor-icons/react';
 
@@ -10,6 +10,20 @@ export const ADMIN_SPRING = {
     damping: 30,
 };
 
+function subscribeNoop(): () => void {
+    return () => {};
+}
+
+export function useHydratedReducedMotion(): boolean {
+    const prefersReducedMotion = useReducedMotion();
+    const isHydrated = useSyncExternalStore(
+        subscribeNoop,
+        () => true,
+        () => false,
+    );
+    return isHydrated && Boolean(prefersReducedMotion);
+}
+
 interface AdminPageHeaderProps {
     title: string;
     subtitle: string;
@@ -17,7 +31,7 @@ interface AdminPageHeaderProps {
 }
 
 export function AdminPageHeader({ title, subtitle, actions }: AdminPageHeaderProps) {
-    const prefersReducedMotion = useReducedMotion();
+    const prefersReducedMotion = useHydratedReducedMotion();
 
     return (
         <motion.div
@@ -50,7 +64,7 @@ export function AdminSurface({
     interactive = false,
     delay = 0,
 }: AdminSurfaceProps) {
-    const prefersReducedMotion = useReducedMotion();
+    const prefersReducedMotion = useHydratedReducedMotion();
 
     return (
         <motion.div
@@ -77,7 +91,7 @@ export function AdminFilterTabs<T extends string>({
     onChange,
     layoutGroupId,
 }: AdminFilterTabsProps<T>) {
-    const prefersReducedMotion = useReducedMotion();
+    const prefersReducedMotion = useHydratedReducedMotion();
 
     return (
         <div
@@ -124,7 +138,7 @@ interface AdminFeedbackBannerProps {
 }
 
 export function AdminFeedbackBanner({ feedback, onDismiss }: AdminFeedbackBannerProps) {
-    const prefersReducedMotion = useReducedMotion();
+    const prefersReducedMotion = useHydratedReducedMotion();
 
     return (
         <AnimatePresence mode="wait">
@@ -181,7 +195,7 @@ export function AdminExpandPanel({
     tone = 'accent',
     children,
 }: AdminExpandPanelProps) {
-    const prefersReducedMotion = useReducedMotion();
+    const prefersReducedMotion = useHydratedReducedMotion();
 
     useEffect(() => {
         if (!open || !onClose) {
