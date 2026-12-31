@@ -1,0 +1,241 @@
+.sp-device-stage {
+    background: radial-gradient(ellipse 68% 52% at 50% 42%, rgba(56, 189, 248, 0.11) 0%, transparent 72%);
+}
+
+[data-theme="light"] .sp-device-stage {
+    background: radial-gradient(ellipse 68% 52% at 50% 42%, rgba(2, 132, 199, 0.08) 0%, transparent 72%);
+}
+
+.sp-device-chassis {
+    background: linear-gradient(180deg, #162238 0%, #0b1120 100%);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    box-shadow: 0 22px 48px -18px rgba(0, 0, 0, 0.72);
+    transition: border-color 240ms ease, box-shadow 240ms ease;
+}
+
+[data-theme="light"] .sp-device-chassis {
+    background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+    border: 1px solid rgba(15, 23, 42, 0.28);
+    box-shadow: 0 22px 44px -20px rgba(15, 23, 42, 0.36);
+}
+
+.group:hover .sp-device-chassis {
+    border-color: var(--sp-accent);
+    box-shadow: 0 26px 56px -18px rgba(56, 189, 248, 0.26);
+}
+
+[data-theme="light"] .group:hover .sp-device-chassis {
+    box-shadow: 0 24px 48px -18px rgba(2, 132, 199, 0.32);
+}
+
+.sp-device-metal {
+    background: linear-gradient(180deg, #334155 0%, #1e293b 55%, #0f172a 100%);
+}
+
+.sp-carousel-track {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.sp-carousel-track::-webkit-scrollbar {
+    display: none;
+}
+
+.sp-plan-card {
+    position: relative;
+}
+
+.sp-plan-shards {
+    position: absolute;
+    inset: -18px;
+    pointer-events: none;
+    z-index: 20;
+}
+
+.sp-plan-shard {
+    position: absolute;
+    width: 80px;
+    height: 54px;
+    background-size: cover;
+    background-position: center;
+    border: 1px solid var(--sp-border-strong);
+    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    clip-path: polygon(10% 0, 100% 14%, 84% 100%, 0 80%);
+    transform: scale(0.32) rotate(56deg);
+    transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1), transform 460ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sp-plan-shard:nth-child(1) {
+    top: -4px;
+    left: -18px;
+}
+
+.sp-plan-shard:nth-child(2) {
+    top: -16px;
+    right: 10%;
+}
+
+.sp-plan-shard:nth-child(3) {
+    top: 44%;
+    right: -22px;
+}
+
+.sp-plan-shard:nth-child(4) {
+    bottom: -14px;
+    right: 6%;
+}
+
+.sp-plan-shard:nth-child(5) {
+    bottom: -8px;
+    left: 8%;
+}
+
+.sp-plan-shard:nth-child(6) {
+    top: 38%;
+    left: -24px;
+}
+
+.sp-plan-card:hover .sp-plan-shard,
+.sp-plan-card:focus-within .sp-plan-shard {
+    opacity: 0.96;
+    transform: scale(1) rotate(-8deg);
+}
+
+.sp-plan-card:hover .sp-plan-shard:nth-child(even),
+.sp-plan-card:focus-within .sp-plan-shard:nth-child(even) {
+    transform: scale(1) rotate(7deg);
+}
+
+@media (max-width: 850px) {
+    .sp-plan-shards {
+        inset: 0;
+    }
+
+    .sp-plan-shard {
+        display: none;
+    }
+}
+
+.sp-auth-stage {
+    position: relative;
+    min-height: calc(100dvh - 4.5rem);
+    overflow: hidden;
+}
+
+.sp-auth-bg-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    opacity: 0;
+    transform: scale(1);
+    transition: opacity 1.6s ease, transform 7s linear;
+}
+
+.sp-auth-bg-img.is-active {
+    opacity: 0.68;
+    transform: scale(1.07);
+}
+
+[data-theme="light"] .sp-auth-bg-img.is-active {
+    opacity: 0.56;
+}
+
+.sp-auth-scrim {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+        linear-gradient(100deg, rgba(5, 8, 17, 0.28) 0%, rgba(5, 8, 17, 0.86) 66%, rgba(5, 8, 17, 0.96) 100%),
+        linear-gradient(180deg, rgba(5, 8, 17, 0.42) 0%, transparent 28%, rgba(5, 8, 17, 0.92) 100%),
+        radial-gradient(42% 52% at 82% 56%, rgba(56, 189, 248, 0.16), transparent 72%);
+}
+
+[data-theme="light"] .sp-auth-scrim {
+    background:
+        linear-gradient(100deg, rgba(11, 19, 36, 0.46) 0%, rgba(241, 246, 251, 0.86) 64%, rgba(241, 246, 251, 0.97) 100%),
+        linear-gradient(180deg, rgba(11, 19, 36, 0.25) 0%, transparent 30%, rgba(11, 19, 36, 0.72) 100%);
+}
+
+.sp-auth-card {
+    background-color: rgba(10, 18, 36, 0.78);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    border: 1px solid rgba(56, 189, 248, 0.34);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.68), 0 0 48px rgba(56, 189, 248, 0.14);
+}
+
+[data-theme="light"] .sp-auth-card {
+    background-color: rgba(255, 255, 255, 0.9);
+    border: 1px solid rgba(2, 132, 199, 0.32);
+    box-shadow: 0 28px 64px rgba(11, 19, 36, 0.18);
+}
+
+.sp-auth-input {
+    background-color: rgba(13, 23, 46, 0.86);
+    border: 1px solid var(--sp-border);
+    color: var(--sp-text);
+    transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.sp-auth-input:focus {
+    outline: none;
+    border-color: var(--sp-accent);
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+}
+
+[data-theme="light"] .sp-auth-input {
+    background-color: rgba(241, 246, 251, 0.92);
+}
+
+[data-theme="light"] .sp-auth-input:focus {
+    box-shadow: 0 0 0 3px rgba(3, 105, 161, 0.2);
+}
+
+.sp-auth-social-btn {
+    background-color: rgba(13, 23, 46, 0.72);
+    border: 1px solid var(--sp-border);
+    color: var(--sp-text);
+    transition: background-color 150ms ease, border-color 150ms ease, transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sp-auth-social-btn:hover:not(:disabled) {
+    background-color: var(--sp-accent-surface);
+    border-color: var(--sp-accent);
+    transform: translateY(-1px);
+}
+
+.sp-auth-social-btn:active:not(:disabled) {
+    transform: translateY(0) scale(0.98);
+}
+
+[data-theme="light"] .sp-auth-social-btn {
+    background-color: rgba(241, 246, 251, 0.85);
+}
+
+.sp-auth-msg {
+    border-left: 3px solid var(--sp-accent);
+    background-color: var(--sp-accent-surface);
+}
+
+.sp-auth-msg.is-error {
+    border-left-color: var(--sp-danger);
+    background-color: rgba(248, 113, 113, 0.12);
+}
+
+@media (max-width: 1023px) {
+    .sp-auth-bg-img.is-active {
+        opacity: 0.42;
+    }
+
+    .sp-auth-scrim {
+        background: linear-gradient(180deg, rgba(5, 8, 17, 0.52) 0%, rgba(5, 8, 17, 0.92) 78%, rgba(5, 8, 17, 0.98) 100%);
+    }
+
+    [data-theme="light"] .sp-auth-scrim {
+        background: linear-gradient(180deg, rgba(241, 246, 251, 0.58) 0%, rgba(241, 246, 251, 0.92) 78%, rgba(241, 246, 251, 0.98) 100%);
+    }
+}
