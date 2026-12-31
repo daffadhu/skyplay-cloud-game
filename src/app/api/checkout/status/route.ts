@@ -2,7 +2,11 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getGorekkShopeePayInvoiceStatus, isGorekkConfigured } from '@/lib/gorekk';
 import { mapGorekkStatusToTransactionStatus, settlePaidTransaction } from '@/lib/payment-settlement';
+import { redisAcquireLock } from '@/lib/redis';
 import { getServerSessionUser } from '@/lib/session';
+
+// GOREKK Plan Basic enforces a minimum 6000ms interval between API calls
+const GOREKK_POLL_COOLDOWN_SECONDS = 7;
 
 export async function GET(request: Request): Promise<NextResponse> {
     const user = await getServerSessionUser();
@@ -26,6 +30,21 @@ export async function GET(request: Request): Promise<NextResponse> {
     }
 
     if (transaction.status === 'PENDING' && transaction.gatewayRef && isGorekkConfigured()) {
+        const canPollUpstream = await redisAcquireLock(
+            'lock:gorekk:status-poll',
+            GOREKK_POLL_COOLDOWN_SECONDS,
+        );
+
+        if (!canPollUpstream) {
+            return NextResponse.json({
+                orderId: transaction.orderId,
+                invoiceId: transaction.gatewayRef,
+                status: transaction.status,
+                amountIdr: transaction.amountIdr,
+                throttled: true,
+            });
+        }
+
         try {
             const invoice = await getGorekkShopeePayInvoiceStatus(transaction.gatewayRef);
             const nextStatus = mapGorekkStatusToTransactionStatus(invoice.status);

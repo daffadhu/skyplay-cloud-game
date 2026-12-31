@@ -7,7 +7,13 @@ import { checkRateLimit } from '@/lib/rate-limit';
 import { getServerSessionUser } from '@/lib/session';
 
 const checkoutSchema = z.object({
-    planId: z.enum(['daily', 'weekly', 'monthly']),
+    planId: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(/^[a-z0-9-]+$/, 'Paket tidak valid.')
+        .min(2)
+        .max(32),
 });
 
 export async function POST(request: Request): Promise<NextResponse> {

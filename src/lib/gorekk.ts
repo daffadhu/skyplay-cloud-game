@@ -86,6 +86,19 @@ function getGorekkBaseUrl(): string {
     return configured.replace(/\/+$/, '');
 }
 
+export function resolveGorekkImageUrl(invoiceId: string, rawUrl?: string): string {
+    const trimmed = rawUrl?.trim();
+    if (trimmed) {
+        if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+            return trimmed;
+        }
+        if (trimmed.startsWith('/')) {
+            return `${getGorekkBaseUrl()}${trimmed}`;
+        }
+    }
+    return `${getGorekkBaseUrl()}/api/shorekk/pay/${encodeURIComponent(invoiceId)}/qr.png`;
+}
+
 function getGorekkApiKey(): string | undefined {
     const key = process.env.GOREKK_API_KEY?.trim();
     return key && key.length > 0 ? key : undefined;
@@ -168,11 +181,12 @@ export async function createGorekkShopeePayInvoice(
     const raw = (await response.json()) as GorekkShopeeCreateApiRawResponse;
     const invoiceId = raw.invoice_id ?? raw.data?.id;
     const paymentUrl = raw.payment_url ?? raw.data?.pay_url ?? raw.data?.payment_url;
-    const imageUrl = raw.image_url ?? raw.data?.image_url ?? '';
 
     if (!raw.success || !invoiceId || !paymentUrl) {
         throw new Error(raw.message ?? raw.error ?? 'GOREKK ShopeePay response missing invoice_id or payment_url');
     }
+
+    const imageUrl = resolveGorekkImageUrl(invoiceId, raw.image_url ?? raw.data?.image_url);
 
     return {
         invoiceId,
@@ -231,7 +245,7 @@ export async function getGorekkShopeePayInvoiceStatus(invoiceId: string): Promis
         createdAt: inv.created_at,
         expiresAt: inv.expires_at,
         paymentUrl: inv.pay_url ?? inv.payment_url,
-        imageUrl: inv.image_url,
+        imageUrl: resolveGorekkImageUrl(idValue, inv.image_url),
     };
 }
 
@@ -272,7 +286,7 @@ export async function cancelGorekkShopeePayInvoice(invoiceId: string): Promise<G
         status: normalizeGorekkStatus(inv.status),
         providerOrderSn: inv.provider_order_sn,
         paymentUrl: inv.pay_url ?? inv.payment_url,
-        imageUrl: inv.image_url,
+        imageUrl: resolveGorekkImageUrl(idValue, inv.image_url),
     };
 }
 

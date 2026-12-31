@@ -1,12 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, CheckCircle, Minus, WarningCircle } from '@phosphor-icons/react';
+import { Check, CheckCircle, Minus, QrCode, WarningCircle } from '@phosphor-icons/react';
 import { PRICING_PLANS, type PricingPlan } from '../data/games.data';
+import { mapDbPlanToPricingPlan, type ActivePlanRecord } from '../lib/plan-format';
 import { useAccount } from '../context/account.context';
 import { useSound } from '../context/sound.context';
+import { QrisCheckoutModal, type CheckoutInvoiceSession } from '../components/ui/qris.checkout.modal';
+
+interface PricingPageProps {
+    initialPlans?: ActivePlanRecord[];
+}
 
 const STEAM_CDN = 'https://cdn.cloudflare.steamstatic.com/steam/apps';
 
@@ -26,13 +32,67 @@ const COMPARISON_ROWS: ComparisonRow[] = [
     { feature: 'Cross-device synced progress (where supported by title)', free: false, premium: true },
 ];
 
-export function PricingPage() {
+interface CheckoutApiResponse {
+    orderId?: string;
+    invoiceId?: string;
+    paymentUrl?: string;
+    redirectUrl?: string;
+    imageUrl?: string;
+    amountIdr?: number;
+    expectedAmountIdr?: number;
+    expiresAt?: string;
+    planName?: string;
+    error?: string;
+}
+
+export function PricingPage({ initialPlans }: PricingPageProps) {
     const router = useRouter();
-    const { user } = useAccount();
+    const { user, refreshProfile } = useAccount();
     const { playCue } = useSound();
+    const [plans, setPlans] = useState<PricingPlan[]>(() =>
+        initialPlans !== undefined
+            ? initialPlans.map(mapDbPlanToPricingPlan)
+            : PRICING_PLANS,
+    );
     const [selectedPlan, setSelectedPlan] = useState<PricingPlan | undefined>(undefined);
     const [loadingPlanId, setLoadingPlanId] = useState<string | undefined>(undefined);
     const [checkoutError, setCheckoutError] = useState<string | undefined>(undefined);
+    const [activeInvoice, setActiveInvoice] = useState<CheckoutInvoiceSession | undefined>(undefined);
+    const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        async function syncPlans(): Promise<void> {
+            try {
+                const response = await fetch('/api/plans', { cache: 'no-store' });
+                if (!response.ok) {
+                    return;
+                }
+                const data = (await response.json()) as { plans?: ActivePlanRecord[] };
+                if (!cancelled && Array.isArray(data.plans)) {
+                    setPlans(data.plans.map(mapDbPlanToPricingPlan));
+                }
+            } catch {
+                // Keep initial SSR or fallback plans on transient network errors
+            }
+        }
+
+        void syncPlans();
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    const handlePaymentPaid = useCallback(async (): Promise<void> => {
+        await refreshProfile();
+        window.setTimeout(() => {
+            setIsCheckoutModalOpen(false);
+            setActiveInvoice(undefined);
+            router.push('/dashboard');
+            router.refresh();
+        }, 1200);
+    }, [refreshProfile, router]);
 
     async function handleChoosePlan(plan: PricingPlan): Promise<void> {
         playCue('open');
@@ -53,16 +113,30 @@ export function PricingPage() {
                 body: JSON.stringify({ planId: plan.id }),
             });
 
-            const data = (await response.json()) as { redirectUrl?: string; error?: string };
+            const data = (await response.json()) as CheckoutApiResponse;
 
             if (!response.ok) {
                 setCheckoutError(data.error ?? 'Gagal memulai checkout. Coba lagi.');
                 return;
             }
 
-            if (data.redirectUrl) {
-                window.location.href = data.redirectUrl;
+            const paymentUrl = data.paymentUrl ?? data.redirectUrl ?? '';
+            if (!data.orderId || !data.invoiceId) {
+                setCheckoutError('Respons pembayaran tidak lengkap. Silakan coba lagi.');
+                return;
             }
+
+            setActiveInvoice({
+                orderId: data.orderId,
+                invoiceId: data.invoiceId,
+                paymentUrl,
+                imageUrl: data.imageUrl ?? '',
+                amountIdr: data.amountIdr ?? plan.priceIdr,
+                expectedAmountIdr: data.expectedAmountIdr ?? data.amountIdr ?? plan.priceIdr,
+                expiresAt: data.expiresAt ?? new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+                planName: data.planName ?? plan.name,
+            });
+            setIsCheckoutModalOpen(true);
         } catch {
             setCheckoutError('Tidak dapat terhubung ke server pembayaran. Coba lagi.');
         } finally {
@@ -105,23 +179,46 @@ export function PricingPage() {
                             <p className="mt-1 text-xs" style={{ color: checkoutError ? 'var(--sp-danger)' : 'var(--sp-text-muted)' }}>
                                 {checkoutError
                                     ? checkoutError
-                                    : (user
-                                          ? 'Preparing your ShopeePay QRIS payment invoice...'
-                                          : 'Sign in or create an account first to purchase a plan.')}
+                                    : (activeInvoice
+                                          ? `Menunggu pembayaran QRIS (${activeInvoice.orderId}). Selesaikan scan agar otomatis kembali ke Dashboard.`
+                                          : (user
+                                                ? 'Preparing your ShopeePay QRIS payment invoice...'
+                                                : 'Sign in or create an account first to purchase a plan.'))}
                             </p>
                         </div>
                     </div>
-                    <Link
-                        href={user ? '/dashboard' : '/register'}
-                        className="sp-btn-primary chamfer-sm inline-flex min-h-11 shrink-0 items-center px-5 text-xs"
-                    >
-                        {user ? 'Open Dashboard' : 'Create Account'}
-                    </Link>
+                    {activeInvoice && !checkoutError ? (
+                        <button
+                            type="button"
+                            onClick={() => setIsCheckoutModalOpen(true)}
+                            className="sp-btn-primary chamfer-sm inline-flex min-h-11 shrink-0 items-center gap-2 px-5 text-xs"
+                        >
+                            <QrCode size={16} weight="bold" aria-hidden="true" />
+                            <span>Tampilkan QRIS</span>
+                        </button>
+                    ) : (
+                        <Link
+                            href={user ? '/dashboard' : '/register'}
+                            className="sp-btn-primary chamfer-sm inline-flex min-h-11 shrink-0 items-center px-5 text-xs"
+                        >
+                            {user ? 'Open Dashboard' : 'Create Account'}
+                        </Link>
+                    )}
                 </div>
             )}
 
+            {plans.length === 0 ? (
+                <div className="sp-surface chamfer-lg mt-12 p-8 text-center">
+                    <p className="font-display text-lg" style={{ color: 'var(--sp-text)' }}>
+                        No active plans available right now
+                    </p>
+                    <p className="mt-2 text-sm" style={{ color: 'var(--sp-text-muted)' }}>
+                        Please check back shortly or contact our support team for assistance.
+                    </p>
+                </div>
+            ) : (
             <div className="mt-12 grid grid-cols-1 items-stretch gap-8 lg:grid-cols-3 lg:gap-7">
-                {PRICING_PLANS.map((plan) => {
+                {plans.map((plan) => {
                     const isPicked = selectedPlan?.id === plan.id;
                     const isHighlighted = plan.recommended || isPicked;
                     const isProcessing = loadingPlanId === plan.id;
@@ -203,6 +300,7 @@ export function PricingPage() {
                     );
                 })}
             </div>
+            )}
 
             <p className="mt-8 text-center font-mono-tech text-xs" style={{ color: 'var(--sp-text-muted)' }}>
                 Supports instant QRIS payments (ShopeePay, GoPay, OVO, DANA, and Indonesian mobile banking) via GOREKK ShopeePay.
@@ -256,6 +354,12 @@ export function PricingPage() {
                     </table>
                 </div>
             </section>
+
+            <QrisCheckoutModal
+                invoice={isCheckoutModalOpen ? activeInvoice : undefined}
+                onClose={() => setIsCheckoutModalOpen(false)}
+                onPaid={handlePaymentPaid}
+            />
         </div>
     );
 }
