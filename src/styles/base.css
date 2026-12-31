@@ -1,0 +1,178 @@
+@layer base {
+    html {
+        background-color: var(--sp-bg);
+        color: var(--sp-text);
+        font-family: var(--font-plus-jakarta), 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        overflow-x: clip;
+    }
+
+    body {
+        margin: 0;
+        min-height: 100dvh;
+        background-color: var(--sp-bg);
+        color: var(--sp-text);
+        overflow-x: clip;
+        -webkit-font-smoothing: antialiased;
+    }
+
+    a[href],
+    button:not(:disabled),
+    summary,
+    select:not(:disabled),
+    label[for],
+    input[type="checkbox"]:not(:disabled),
+    input[type="radio"]:not(:disabled),
+    [role="button"]:not([aria-disabled="true"]),
+    [role="tab"]:not([aria-disabled="true"]),
+    [role="switch"]:not([aria-disabled="true"]) {
+        cursor: pointer;
+    }
+
+    button:disabled,
+    select:disabled,
+    input:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--sp-accent);
+        outline-offset: 3px;
+    }
+}
+
+.font-display {
+    font-family: var(--font-audiowide), 'Audiowide', var(--font-plus-jakarta), 'Plus Jakarta Sans', sans-serif;
+}
+
+.font-mono-tech {
+    font-family: var(--font-jetbrains-mono), 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.chamfer-sm {
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+
+.chamfer-md {
+    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+}
+
+.chamfer-lg {
+    clip-path: polygon(22px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 22px);
+}
+
+.sp-surface {
+    background-color: var(--sp-bg-elevated);
+    border: 1px solid var(--sp-border);
+}
+
+.sp-panel {
+    background-color: var(--sp-bg-panel);
+    border: 1px solid var(--sp-border);
+}
+
+.sp-btn-primary {
+    background-color: var(--sp-accent);
+    color: var(--sp-accent-ink);
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), filter 150ms ease;
+}
+
+.sp-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+}
+
+.sp-btn-primary:active:not(:disabled) {
+    transform: translateY(0) scale(0.98);
+}
+
+.sp-btn-outline {
+    background-color: transparent;
+    color: var(--sp-accent-soft);
+    border: 1px solid var(--sp-border-strong);
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sp-btn-outline:hover:not(:disabled) {
+    background-color: var(--sp-accent-surface);
+    border-color: var(--sp-accent);
+    color: var(--sp-text);
+    transform: translateY(-1px);
+}
+
+.sp-btn-outline:active:not(:disabled) {
+    transform: translateY(0) scale(0.98);
+}
+
+.sp-nav-icon-btn {
+    transition: background-color 150ms ease, border-color 150ms ease, transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sp-nav-icon-btn:hover:not(:disabled) {
+    background-color: var(--sp-accent-surface);
+    border-color: var(--sp-accent);
+    transform: translateY(-1px);
+}
+
+.sp-nav-icon-btn:active:not(:disabled) {
+    transform: translateY(0) scale(0.95);
+}
+
+.sp-mobile-nav-link:hover {
+    background-color: var(--sp-accent-surface);
+}
+
+.sp-accent-focus {
+    box-shadow: 0 0 24px rgba(56, 189, 248, 0.22);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+    z-index: 1;
+}
+
+::view-transition-new(root) {
+    z-index: 9999;
+}
+
+html.theme-vt-active *,
+html.theme-vt-active *::before,
+html.theme-vt-active *::after {
+    transition: none !important;
+}
+
+html.theme-transitioning,
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+    transition-property: background-color, color, border-color, fill, stroke, box-shadow !important;
+    transition-duration: 380ms !important;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

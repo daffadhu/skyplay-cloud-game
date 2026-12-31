@@ -1,7 +1,6 @@
-import { NextResponse } from 'next/server';
-import { getActivePlans } from '@/lib/plans';
+import type { NextResponse } from 'next/server';
+import { CatalogController } from '@/controllers/catalog.controller';
 
-export async function GET(): Promise<NextResponse> {
-    const { plans, cached } = await getActivePlans();
-    return NextResponse.json({ plans, cached });
+export function GET(): Promise<NextResponse> {
+    return CatalogController.listPlans();
 }
