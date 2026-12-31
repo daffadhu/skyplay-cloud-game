@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, MagnifyingGlass, X } from '@phosphor-icons/react';
-import { GAMES_CATALOG } from '../../data/games.data';
+import { GAMES_CATALOG, type GameItem } from '../../data/games.data';
 import { useSound } from '../../context/sound.context';
 
 interface QuickSearchModalProps {
@@ -15,6 +15,7 @@ interface QuickSearchModalProps {
 
 export function QuickSearchModal({ open, onClose }: QuickSearchModalProps) {
     const [query, setQuery] = useState('');
+    const [catalog, setCatalog] = useState<GameItem[]>(GAMES_CATALOG);
     const inputRef = useRef<HTMLInputElement>(undefined as unknown as HTMLInputElement);
     const router = useRouter();
     const { playCue } = useSound();
@@ -25,6 +26,18 @@ export function QuickSearchModal({ open, onClose }: QuickSearchModalProps) {
             return;
         }
         playCue('open');
+        let cancelled = false;
+        void fetch('/api/games')
+            .then((response) => response.json() as Promise<{ games?: GameItem[] }>)
+            .then((json) => {
+                if (!cancelled && Array.isArray(json.games) && json.games.length > 0) {
+                    setCatalog(json.games);
+                }
+            })
+            .catch(() => {
+                // Keep fallback catalog on network error
+            });
+
         const focusTimer = window.setTimeout(() => {
             inputRef.current?.focus();
         }, 60);
@@ -36,6 +49,7 @@ export function QuickSearchModal({ open, onClose }: QuickSearchModalProps) {
         }
         window.addEventListener('keydown', handleKeyDown);
         return () => {
+            cancelled = true;
             window.clearTimeout(focusTimer);
             window.removeEventListener('keydown', handleKeyDown);
         };
@@ -44,15 +58,15 @@ export function QuickSearchModal({ open, onClose }: QuickSearchModalProps) {
     const results = useMemo(() => {
         const trimmed = query.trim().toLowerCase();
         if (!trimmed) {
-            return GAMES_CATALOG.slice(0, 6);
+            return catalog.slice(0, 6);
         }
-        return GAMES_CATALOG.filter(
+        return catalog.filter(
             (game) =>
                 game.title.toLowerCase().includes(trimmed) ||
                 game.developer.toLowerCase().includes(trimmed) ||
                 game.genres.some((genre) => genre.toLowerCase().includes(trimmed)),
         ).slice(0, 8);
-    }, [query]);
+    }, [catalog, query]);
 
     return (
         <AnimatePresence>

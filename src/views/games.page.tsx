@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { CaretLeft, CaretRight, MagnifyingGlass, SlidersHorizontal, XCircle } from '@phosphor-icons/react';
-import { ALL_GENRES, GAMES_CATALOG, type GameGenre } from '../data/games.data';
+import { ALL_GENRES, GAMES_CATALOG, type GameGenre, type GameItem } from '../data/games.data';
 import { GameCard } from '../components/ui/game.card';
 
 type SortOption = 'title-asc' | 'year-desc' | 'year-asc';
@@ -36,7 +36,11 @@ function getPaginationTokens(currentPage: number, totalPages: number): PageToken
     return tokens;
 }
 
-export function GamesPage() {
+interface GamesPageProps {
+    initialGames?: GameItem[];
+}
+
+export function GamesPage({ initialGames }: GamesPageProps) {
     const searchParams = useSearchParams();
     const router = useRouter();
     const pathname = usePathname() ?? '/games';
@@ -47,6 +51,7 @@ export function GamesPage() {
     const initialPageParam = Number.parseInt(searchParams.get('page') ?? '1', 10);
     const initialPage = Number.isFinite(initialPageParam) && initialPageParam > 0 ? initialPageParam : 1;
 
+    const [catalog, setCatalog] = useState<GameItem[]>(initialGames ?? GAMES_CATALOG);
     const [query, setQuery] = useState('');
     const [selectedGenre, setSelectedGenre] = useState<GameGenre | 'ALL'>(validGenre ?? 'ALL');
     const [sortBy, setSortBy] = useState<SortOption>('year-desc');
@@ -97,16 +102,24 @@ export function GamesPage() {
         syncUrl('ALL', 1);
     }
 
-    function handleSimulateRefresh(): void {
+    async function handleSimulateRefresh(): Promise<void> {
         setIsRefreshing(true);
-        window.setTimeout(() => {
+        try {
+            const response = await fetch('/api/games', { cache: 'no-store' });
+            const json = (await response.json()) as { games?: GameItem[] };
+            if (response.ok && Array.isArray(json.games)) {
+                setCatalog(json.games);
+            }
+        } catch {
+            // Keep existing catalog on transient error
+        } finally {
             setIsRefreshing(false);
-        }, 450);
+        }
     }
 
     const filteredGames = useMemo(() => {
         const trimmed = query.trim().toLowerCase();
-        const list = GAMES_CATALOG.filter((game) => {
+        const list = catalog.filter((game) => {
             const matchesGenre = selectedGenre === 'ALL' || game.genres.includes(selectedGenre);
             const matchesQuery =
                 trimmed.length === 0 ||
@@ -125,7 +138,7 @@ export function GamesPage() {
             }
             return b.releaseYear - a.releaseYear;
         });
-    }, [query, selectedGenre, sortBy]);
+    }, [catalog, query, selectedGenre, sortBy]);
 
     const totalPages = Math.max(1, Math.ceil(filteredGames.length / GAMES_PER_PAGE));
     const safeCurrentPage = Math.min(currentPage, totalPages);

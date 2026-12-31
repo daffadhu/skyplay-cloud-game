@@ -8,22 +8,25 @@ import { GAMES_CATALOG, type GameItem } from '../../data/games.data';
 import { useSound } from '../../context/sound.context';
 
 interface GameGalaxySectionProps {
+    games?: GameItem[];
     onQuickPlay?: (game: GameItem) => void;
 }
 
-const GALAXY_GAMES = GAMES_CATALOG.slice(0, 14);
+const DEFAULT_GALAXY_GAMES = GAMES_CATALOG.slice(0, 14);
 
-export function GameGalaxySection({ onQuickPlay }: GameGalaxySectionProps) {
-    const [activeIndex, setActiveIndex] = useState(3);
+export function GameGalaxySection({ games, onQuickPlay }: GameGalaxySectionProps) {
+    const galaxyGames = games && games.length > 0 ? games : DEFAULT_GALAXY_GAMES;
+    const [activeIndex, setActiveIndex] = useState(() => Math.min(3, Math.max(0, galaxyGames.length - 1)));
     const dragStartX = useRef(0);
     const { playCue } = useSound();
 
     function step(delta: number): void {
         playCue('switch');
-        setActiveIndex((prev) => (prev + delta + GALAXY_GAMES.length) % GALAXY_GAMES.length);
+        setActiveIndex((prev) => (prev + delta + galaxyGames.length) % galaxyGames.length);
     }
 
-    const activeGame = GALAXY_GAMES[activeIndex];
+    const safeIndex = activeIndex % galaxyGames.length;
+    const activeGame = galaxyGames[safeIndex] ?? galaxyGames[0];
 
     return (
         <section
@@ -60,7 +63,7 @@ export function GameGalaxySection({ onQuickPlay }: GameGalaxySectionProps) {
 
                     <div className="flex items-center gap-2">
                         <span className="mr-2 font-mono-tech text-xs" style={{ color: 'var(--sp-text-muted)' }}>
-                            {String(activeIndex + 1).padStart(2, '0')} / {String(GALAXY_GAMES.length).padStart(2, '0')}
+                            {String(safeIndex + 1).padStart(2, '0')} / {String(galaxyGames.length).padStart(2, '0')}
                         </span>
                         <button
                             type="button"
@@ -101,13 +104,13 @@ export function GameGalaxySection({ onQuickPlay }: GameGalaxySectionProps) {
                     className="relative mt-10 flex h-[340px] cursor-grab items-center justify-center overflow-hidden select-none active:cursor-grabbing sm:h-[410px]"
                     style={{ perspective: 1100 }}
                 >
-                    {GALAXY_GAMES.map((game, index) => {
-                        let offset = index - activeIndex;
-                        if (offset > GALAXY_GAMES.length / 2) {
-                            offset -= GALAXY_GAMES.length;
+                    {galaxyGames.map((game, index) => {
+                        let offset = index - safeIndex;
+                        if (offset > galaxyGames.length / 2) {
+                            offset -= galaxyGames.length;
                         }
-                        if (offset < -GALAXY_GAMES.length / 2) {
-                            offset += GALAXY_GAMES.length;
+                        if (offset < -galaxyGames.length / 2) {
+                            offset += galaxyGames.length;
                         }
 
                         const absOffset = Math.abs(offset);

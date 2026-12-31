@@ -13,10 +13,19 @@ import { HowItWorksSection } from '../components/sections/how.it.works.section';
 import { ScrollRevealSection } from '../components/motion/scroll.reveal.section';
 import { SessionModal } from '../components/ui/session.modal';
 import { useAccount } from '../context/account.context';
+import {
+    formatCompactPriceBadge,
+    formatPlanPriceIdr,
+    getPeriodLabel,
+    type ActivePlanRecord,
+} from '../lib/plan-format';
+
+interface HomePageProps {
+    activePlans?: ActivePlanRecord[];
+    games?: GameItem[];
+}
 
 const STEAM_CDN = 'https://cdn.cloudflare.steamstatic.com/steam/apps';
-const POPULAR_GAMES = GAMES_CATALOG.filter((game) => game.sections.includes('popular'));
-const RECENT_GAMES = GAMES_CATALOG.filter((game) => game.sections.includes('recent'));
 
 const PRIMARY_SPOTLIGHT_SLUGS = [
     'cyberpunk-2077',
@@ -34,14 +43,17 @@ const SECONDARY_SPOTLIGHT_SLUGS = [
     'ghost-of-tsushima',
 ];
 
-function pickGamesBySlugs(slugs: string[]): GameItem[] {
-    return slugs
-        .map((slug) => GAMES_CATALOG.find((game) => game.slug === slug))
+function pickSpotlightGames(catalog: GameItem[], preferredSlugs: string[], fallbackStart: number): GameItem[] {
+    const picked = preferredSlugs
+        .map((slug) => catalog.find((game) => game.slug === slug))
         .filter((game): game is GameItem => Boolean(game));
+    if (picked.length > 0) {
+        return picked;
+    }
+    const featured = catalog.filter((game) => game.sections.includes('featured'));
+    const pool = featured.length > 0 ? featured : catalog;
+    return pool.slice(fallbackStart, fallbackStart + 5);
 }
-
-const PRIMARY_SPOTLIGHT_GAMES = pickGamesBySlugs(PRIMARY_SPOTLIGHT_SLUGS);
-const SECONDARY_SPOTLIGHT_GAMES = pickGamesBySlugs(SECONDARY_SPOTLIGHT_SLUGS);
 
 const PROMO_STRIP_APPS = [
     { appId: 1091500, title: 'Cyberpunk 2077' },
@@ -50,9 +62,22 @@ const PROMO_STRIP_APPS = [
     { appId: 1145360, title: 'Hades' },
 ];
 
-export function HomePage() {
+export function HomePage({ activePlans, games }: HomePageProps) {
+    const catalog = games && games.length > 0 ? games : GAMES_CATALOG;
+    const heroGames = catalog.filter((game) => game.sections.includes('hero'));
+    const popularGames = catalog.filter((game) => game.sections.includes('popular'));
+    const recentGames = catalog.filter((game) => game.sections.includes('recent'));
+    const primarySpotlightGames = pickSpotlightGames(catalog, PRIMARY_SPOTLIGHT_SLUGS, 0);
+    const secondarySpotlightGames = pickSpotlightGames(catalog, SECONDARY_SPOTLIGHT_SLUGS, 5);
+
     const { recordRecent } = useAccount();
     const [modalGame, setModalGame] = useState<GameItem | undefined>(undefined);
+
+    const lowestPlan = activePlans && activePlans.length > 0 ? activePlans[0] : undefined;
+    const startingPriceBadge = lowestPlan ? formatCompactPriceBadge(lowestPlan) : 'RP 30K/DAY';
+    const startingPriceText = lowestPlan
+        ? `${formatPlanPriceIdr(lowestPlan.priceIdr)} ${getPeriodLabel(lowestPlan.durationDays)}`
+        : 'Rp 30.000 per day';
 
     function handlePlayPreview(game: GameItem): void {
         recordRecent(game.slug);
@@ -61,7 +86,11 @@ export function HomePage() {
 
     return (
         <>
-            <HeroSection onPlayPreview={handlePlayPreview} />
+            <HeroSection
+                games={heroGames.length > 0 ? heroGames : catalog.slice(0, 5)}
+                onPlayPreview={handlePlayPreview}
+                startingPriceBadge={startingPriceBadge}
+            />
 
             <DeviceShowcaseSection />
 
@@ -200,11 +229,11 @@ export function HomePage() {
                 </div>
             </ScrollRevealSection>
 
-            <GameGalaxySection onQuickPlay={handlePlayPreview} />
+            <GameGalaxySection games={catalog.slice(0, 14)} onQuickPlay={handlePlayPreview} />
 
             <SpotlightSliderSection
                 eyebrow="MAIN SPOTLIGHT"
-                games={PRIMARY_SPOTLIGHT_GAMES}
+                games={primarySpotlightGames}
                 align="right"
                 onPlayPreview={handlePlayPreview}
             />
@@ -212,7 +241,7 @@ export function HomePage() {
             <GameCarouselSection
                 eyebrow="MOST PLAYED"
                 title="Popular picks"
-                games={POPULAR_GAMES}
+                games={popularGames.length > 0 ? popularGames : catalog.slice(0, 6)}
                 onQuickPlay={handlePlayPreview}
             />
 
@@ -261,7 +290,7 @@ export function HomePage() {
 
             <SpotlightSliderSection
                 eyebrow="EDITOR'S PICKS"
-                games={SECONDARY_SPOTLIGHT_GAMES}
+                games={secondarySpotlightGames}
                 align="left"
                 onPlayPreview={handlePlayPreview}
             />
@@ -271,7 +300,7 @@ export function HomePage() {
             <GameCarouselSection
                 eyebrow="CATALOG UPDATES"
                 title="Recently added"
-                games={RECENT_GAMES}
+                games={recentGames.length > 0 ? recentGames : catalog.slice(0, 6)}
                 onQuickPlay={handlePlayPreview}
             />
 
@@ -288,7 +317,7 @@ export function HomePage() {
                             Your game universe. Anywhere.
                         </h2>
                         <p className="mt-2 text-sm sm:text-base" style={{ color: 'var(--sp-text-muted)' }}>
-                            Premium access passes starting from Rp 30.000 per day.
+                            Premium access passes starting from {startingPriceText}.
                         </p>
                     </div>
                     <div className="flex flex-wrap gap-3">

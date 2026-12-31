@@ -1,10 +1,15 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { CaretDown, CheckCircle, WarningCircle } from '@phosphor-icons/react';
 import { useAccount } from '../context/account.context';
+import { formatPlanPriceIdr, getPeriodLabel, type ActivePlanRecord } from '../lib/plan-format';
 
-const FAQ_ITEMS = [
+interface SupportPageProps {
+    activePlans?: ActivePlanRecord[];
+}
+
+const BASE_FAQ_ITEMS = [
     {
         question: 'Can I stream games live right now?',
         answer: 'You can create an account, sync favorites, configure cloud session preferences, and select plans. The live GPU streaming orchestrator is in preparation and coming soon.',
@@ -17,14 +22,30 @@ const FAQ_ITEMS = [
         question: 'Which devices are planned to support SkyPlay Cloud?',
         answer: 'Desktop PCs, laptops, tablets, smartphones, and Smart TVs via modern web browsers. Final device support will align with the streaming backend specifications at launch.',
     },
-    {
-        question: 'How do Daily, Weekly, and Monthly passes work?',
-        answer: 'Plans are built for flexibility—starting at Rp 30.000 per day, Rp 150.000 per week, and Rp 250.000 per month with no annual commitment.',
-    },
 ];
 
-export function SupportPage() {
+function buildPlansFaqAnswer(activePlans?: ActivePlanRecord[]): string {
+    if (!activePlans || activePlans.length === 0) {
+        return 'Plans are built for flexibility with Daily, Weekly, and Monthly passes and no annual commitment. Check the Pricing page for the latest active options.';
+    }
+    const summary = activePlans
+        .map((plan) => `${plan.name} (${formatPlanPriceIdr(plan.priceIdr)} ${getPeriodLabel(plan.durationDays)})`)
+        .join(', ');
+    return `Plans are built for flexibility with no annual commitment. Active plans currently include: ${summary}.`;
+}
+
+export function SupportPage({ activePlans }: SupportPageProps) {
     const { user } = useAccount();
+    const faqItems = useMemo(
+        () => [
+            ...BASE_FAQ_ITEMS,
+            {
+                question: 'How do SkyPlay subscription passes work?',
+                answer: buildPlansFaqAnswer(activePlans),
+            },
+        ],
+        [activePlans],
+    );
     const [openIndex, setOpenIndex] = useState<number | undefined>(0);
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
@@ -102,7 +123,7 @@ export function SupportPage() {
                         Frequently asked questions
                     </h2>
                     <div className="mt-5 flex flex-col gap-3">
-                        {FAQ_ITEMS.map((item, idx) => {
+                        {faqItems.map((item, idx) => {
                             const isOpen = openIndex === idx;
                             return (
                                 <div key={item.question} className="sp-surface chamfer-sm overflow-hidden">

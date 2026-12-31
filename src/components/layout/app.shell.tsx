@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import { MotionConfig } from 'framer-motion';
 import { ThemeProvider } from '../../context/theme.context';
 import { AccountProvider } from '../../context/account.context';
@@ -15,6 +16,19 @@ interface AppShellProps {
 }
 
 export function AppShell({ children }: AppShellProps) {
+    const pathname = usePathname();
+    const isAdminRoute = pathname?.startsWith('/admin') ?? false;
+
+    if (isAdminRoute) {
+        return (
+            <MotionConfig reducedMotion="user">
+                <ThemeProvider>
+                    <AccountProvider>{children}</AccountProvider>
+                </ThemeProvider>
+            </MotionConfig>
+        );
+    }
+
     return (
         <MotionConfig reducedMotion={process.env.NODE_ENV === 'production' ? 'user' : 'never'}>
             <ThemeProvider>

@@ -7,18 +7,21 @@ import { Pause, Play, Stack } from '@phosphor-icons/react';
 import { GAMES_CATALOG, type GameItem } from '../../data/games.data';
 
 interface HeroSectionProps {
+    games?: GameItem[];
     onPlayPreview: (game: GameItem) => void;
+    startingPriceBadge?: string;
 }
 
-const HERO_GAMES = GAMES_CATALOG.filter((game) => game.sections.includes('hero'));
+const DEFAULT_HERO_GAMES = GAMES_CATALOG.filter((game) => game.sections.includes('hero'));
 
-export function HeroSection({ onPlayPreview }: HeroSectionProps) {
+export function HeroSection({ games, onPlayPreview, startingPriceBadge = 'RP 30K/DAY' }: HeroSectionProps) {
+    const heroGames = games && games.length > 0 ? games : DEFAULT_HERO_GAMES;
     const [activeIndex, setActiveIndex] = useState(0);
     const [autoPlay, setAutoPlay] = useState(true);
-    const activeGame = HERO_GAMES[activeIndex] ?? HERO_GAMES[0];
+    const activeGame = heroGames[activeIndex] ?? heroGames[0];
 
     useEffect(() => {
-        if (!autoPlay) {
+        if (!autoPlay || heroGames.length <= 1) {
             return;
         }
         const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -26,10 +29,10 @@ export function HeroSection({ onPlayPreview }: HeroSectionProps) {
             return;
         }
         const timer = window.setInterval(() => {
-            setActiveIndex((prev) => (prev + 1) % HERO_GAMES.length);
+            setActiveIndex((prev) => (prev + 1) % heroGames.length);
         }, 6500);
         return () => window.clearInterval(timer);
-    }, [autoPlay]);
+    }, [autoPlay, heroGames.length]);
 
     return (
         <section className="relative overflow-hidden border-b" style={{ borderColor: 'var(--sp-border)' }}>
@@ -102,7 +105,7 @@ export function HeroSection({ onPlayPreview }: HeroSectionProps) {
                                 style={{ borderTopColor: 'var(--sp-accent)' }}
                             >
                                 <div className="font-display text-xs sm:text-sm" style={{ color: 'var(--sp-text)' }}>
-                                    RP 30K/DAY
+                                    {startingPriceBadge}
                                 </div>
                                 <div className="mt-1 font-mono-tech text-[11px]" style={{ color: 'var(--sp-text-muted)' }}>
                                     Flexible Plans
@@ -192,7 +195,7 @@ export function HeroSection({ onPlayPreview }: HeroSectionProps) {
                             aria-label="Select featured hero game"
                             className="mt-4 grid grid-cols-5 gap-2 sm:gap-3"
                         >
-                            {HERO_GAMES.map((game, index) => {
+                            {heroGames.map((game, index) => {
                                 const isActive = index === activeIndex;
                                 return (
                                     <button

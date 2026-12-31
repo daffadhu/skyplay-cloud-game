@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion';
-import { List, MagnifyingGlass, Moon, Sun, UserCircle, X } from '@phosphor-icons/react';
+import { List, MagnifyingGlass, Moon, ShieldCheck, Sun, UserCircle, X } from '@phosphor-icons/react';
 import { useTheme } from '../../context/theme.context';
 import { useAccount } from '../../context/account.context';
 import { QuickSearchModal } from '../ui/quick.search.modal';
@@ -210,6 +210,17 @@ export function Navbar() {
                         </AnimatePresence>
                     </button>
 
+                    {user?.role === 'ADMIN' && (
+                        <Link
+                            href="/admin"
+                            className="sp-btn-outline chamfer-sm flex min-h-11 items-center gap-2 px-4 text-xs"
+                            style={{ borderColor: 'var(--sp-accent)', color: 'var(--sp-accent)' }}
+                        >
+                            <ShieldCheck size={17} weight="bold" aria-hidden="true" />
+                            <span>Admin</span>
+                        </Link>
+                    )}
+
                     {user ? (
                         <Link
                             href="/dashboard"
@@ -352,6 +363,16 @@ export function Navbar() {
                             })}
                         </nav>
                         <div className="mt-4 flex flex-col gap-3 border-t pt-4" style={{ borderColor: 'var(--sp-border)' }}>
+                            {user?.role === 'ADMIN' && (
+                                <Link
+                                    href="/admin"
+                                    className="sp-btn-outline chamfer-sm flex min-h-11 items-center justify-center gap-2 px-4 text-xs"
+                                    style={{ borderColor: 'var(--sp-accent)', color: 'var(--sp-accent)' }}
+                                >
+                                    <ShieldCheck size={16} weight="bold" aria-hidden="true" />
+                                    <span>Admin Panel</span>
+                                </Link>
+                            )}
                             <Link
                                 href={user ? '/dashboard' : '/login'}
                                 className="sp-btn-outline chamfer-sm flex min-h-11 items-center justify-center px-4 text-xs"

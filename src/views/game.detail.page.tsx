@@ -9,10 +9,15 @@ import { useAccount } from '../context/account.context';
 import { GameCard } from '../components/ui/game.card';
 import { SessionModal } from '../components/ui/session.modal';
 
-export function GameDetailPage() {
+interface GameDetailPageProps {
+    game?: GameItem;
+    relatedGames?: GameItem[];
+}
+
+export function GameDetailPage({ game: initialGame, relatedGames: initialRelatedGames }: GameDetailPageProps) {
     const params = useParams<{ slug: string }>();
     const slug = typeof params?.slug === 'string' ? params.slug : undefined;
-    const game = slug ? findGameBySlug(slug) : undefined;
+    const game = initialGame ?? (slug ? findGameBySlug(slug) : undefined);
     const { favoriteSlugs, toggleFavorite, recordRecent } = useAccount();
     const [modalGame, setModalGame] = useState<GameItem | undefined>(undefined);
 
@@ -42,7 +47,7 @@ export function GameDetailPage() {
     }
 
     const isFavorite = favoriteSlugs.includes(game.slug);
-    const relatedGames = GAMES_CATALOG.filter(
+    const relatedGames = initialRelatedGames ?? GAMES_CATALOG.filter(
         (item) => item.slug !== game.slug && item.genres.some((genre) => game.genres.includes(genre)),
     ).slice(0, 6);
 

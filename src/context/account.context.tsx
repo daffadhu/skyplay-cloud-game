@@ -87,7 +87,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const refreshProfile = useCallback(async () => {
         setIsProfileLoading(true);
         try {
-            const response = await fetch('/api/me', { credentials: 'include' });
+            const response = await fetch('/api/me', { credentials: 'include', cache: 'no-store' });
             if (!response.ok) {
                 setUser(undefined);
                 setSubscription(undefined);

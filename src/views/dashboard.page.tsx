@@ -1,22 +1,37 @@
 'use client';
 
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ClockCounterClockwise, Crown, Heart, SignOut, UserCircle } from '@phosphor-icons/react';
+import { ClockCounterClockwise, Crown, Heart, ShieldCheck, SignOut, UserCircle } from '@phosphor-icons/react';
 import { useAccount } from '../context/account.context';
-import { GAMES_CATALOG } from '../data/games.data';
+import { GAMES_CATALOG, type GameItem } from '../data/games.data';
 import { GameCard } from '../components/ui/game.card';
 
-export function DashboardPage() {
+interface DashboardPageProps {
+    games?: GameItem[];
+}
+
+export function DashboardPage({ games }: DashboardPageProps) {
+    const catalog = games && games.length > 0 ? games : GAMES_CATALOG;
     const router = useRouter();
-    const { user, subscription, favoriteSlugs, recentSlugs, isLoading, logout } = useAccount();
+    const { user, subscription, favoriteSlugs, recentSlugs, isLoading, logout, refreshProfile } = useAccount();
+
+    useEffect(() => {
+        void refreshProfile();
+        function handleFocus(): void {
+            void refreshProfile();
+        }
+        window.addEventListener('focus', handleFocus);
+        return () => window.removeEventListener('focus', handleFocus);
+    }, [refreshProfile]);
 
     const favoriteGames = favoriteSlugs
-        .map((slug) => GAMES_CATALOG.find((game) => game.slug === slug))
+        .map((slug) => catalog.find((game) => game.slug === slug))
         .filter((game): game is NonNullable<typeof game> => game !== undefined);
 
     const recentGames = recentSlugs
-        .map((slug) => GAMES_CATALOG.find((game) => game.slug === slug))
+        .map((slug) => catalog.find((game) => game.slug === slug))
         .filter((game): game is NonNullable<typeof game> => game !== undefined);
 
     async function handleSignOut(): Promise<void> {
@@ -81,6 +96,16 @@ export function DashboardPage() {
                 <div className="flex flex-wrap gap-3">
                     {user ? (
                         <>
+                            {user.role === 'ADMIN' && (
+                                <Link
+                                    href="/admin"
+                                    className="sp-btn-outline chamfer-sm inline-flex min-h-11 items-center gap-2 px-4 text-xs"
+                                    style={{ borderColor: 'var(--sp-accent)', color: 'var(--sp-accent)' }}
+                                >
+                                    <ShieldCheck size={16} weight="bold" aria-hidden="true" />
+                                    <span>Admin Panel</span>
+                                </Link>
+                            )}
                             <Link href="/pricing" className="sp-btn-primary chamfer-sm inline-flex min-h-11 items-center px-5 text-xs">
                                 {subscription ? 'Extend Plan' : 'Choose Plan'}
                             </Link>

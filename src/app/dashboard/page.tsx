@@ -1,5 +1,9 @@
+import { getPublishedGames } from '@/lib/games';
 import { DashboardPage } from '@/views/dashboard.page';
 
-export default function Page() {
-    return <DashboardPage />;
+export const dynamic = 'force-dynamic';
+
+export default async function Page() {
+    const { games } = await getPublishedGames();
+    return <DashboardPage games={games} />;
 }
