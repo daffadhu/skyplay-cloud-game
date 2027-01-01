@@ -72,32 +72,71 @@ async function main(): Promise<void> {
     }
     console.log(`Seeded ${DEFAULT_PLANS.length} SkyPlay plans (idempotent).`);
 
-    for (let index = 0; index < GAMES_CATALOG.length; index += 1) {
-        const game = GAMES_CATALOG[index];
-        await prisma.game.upsert({
-            where: { slug: game.slug },
-            update: {},
-            create: {
-                slug: game.slug,
-                steamAppId: game.steamAppId,
-                title: game.title,
-                genres: game.genres,
-                releaseYear: game.releaseYear,
-                developer: game.developer,
-                tier: game.tier,
-                summary: game.summary,
-                heroImage: game.heroImage,
-                headerImage: game.headerImage,
-                coverImage: game.coverImage,
-                gameplayImage: game.gameplayImage,
-                trailerUrl: game.trailerUrl,
-                sections: game.sections,
-                isPublished: true,
-                sortOrder: index + 1,
+    const catalogSlugs = GAMES_CATALOG.map((game) => game.slug);
+    const [removedGames, removedFavorites, removedRecent] = await Promise.all([
+        prisma.game.deleteMany({
+            where: {
+                slug: {
+                    notIn: catalogSlugs,
+                },
             },
-        });
+        }),
+        prisma.userFavorite.deleteMany({
+            where: {
+                gameSlug: {
+                    notIn: catalogSlugs,
+                },
+            },
+        }),
+        prisma.userRecentGame.deleteMany({
+            where: {
+                gameSlug: {
+                    notIn: catalogSlugs,
+                },
+            },
+        }),
+    ]);
+    if (removedGames.count > 0 || removedFavorites.count > 0 || removedRecent.count > 0) {
+        console.log(
+            `Removed obsolete records: games=${removedGames.count}, favorites=${removedFavorites.count}, recent=${removedRecent.count}.`,
+        );
     }
-    console.log(`Seeded ${GAMES_CATALOG.length} SkyPlay games (idempotent).`);
+
+    const BATCH_SIZE = 50;
+    for (let offset = 0; offset < GAMES_CATALOG.length; offset += BATCH_SIZE) {
+        const batch = GAMES_CATALOG.slice(offset, offset + BATCH_SIZE);
+        await prisma.$transaction(
+            batch.map((game, batchIndex) => {
+                const sortOrder = offset + batchIndex + 1;
+                const payload = {
+                    steamAppId: game.steamAppId > 0 ? game.steamAppId : null,
+                    title: game.title,
+                    genres: game.genres,
+                    releaseYear: game.releaseYear,
+                    developer: game.developer,
+                    tier: game.tier,
+                    summary: game.summary,
+                    heroImage: game.heroImage,
+                    headerImage: game.headerImage,
+                    coverImage: game.coverImage,
+                    gameplayImage: game.gameplayImage,
+                    trailerUrl: game.trailerUrl ?? null,
+                    sections: game.sections,
+                    isPublished: true,
+                    sortOrder,
+                };
+                return prisma.game.upsert({
+                    where: { slug: game.slug },
+                    update: payload,
+                    create: {
+                        slug: game.slug,
+                        ...payload,
+                    },
+                });
+            }),
+        );
+    }
+    console.log(`Seeded ${GAMES_CATALOG.length} SkyPlay games (replaced catalog).`);
 
     const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
     if (adminEmail) {
