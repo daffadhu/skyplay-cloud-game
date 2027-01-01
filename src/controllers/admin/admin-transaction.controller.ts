@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { recordAdminAuditLog, requireAdminApi } from '@/lib/admin-auth';
-import { getGorekkShopeePayInvoiceStatus, isGorekkConfigured } from '@/lib/gorekk';
+import {
+    getGorekkShopeePayInvoiceStatus,
+    isGorekkConfigured,
+    isGorekkInvoiceMatchingTransaction,
+} from '@/lib/gorekk';
 import { mapGorekkStatusToTransactionStatus, settlePaidTransaction } from '@/lib/payment-settlement';
 import { manualSettleSchema, TransactionModel } from '@/models/transaction.model';
 
@@ -106,7 +110,7 @@ export const AdminTransactionController = {
         }
         if (!isGorekkConfigured()) {
             return NextResponse.json(
-                { error: 'GOREKK_API_KEY belum dikonfigurasi di server.' },
+                { error: 'Layanan pembayaran GOREKK belum aktif di server.' },
                 { status: 400 },
             );
         }
@@ -116,10 +120,21 @@ export const AdminTransactionController = {
             const mappedStatus = mapGorekkStatusToTransactionStatus(invoice.status);
 
             if (mappedStatus === 'PAID') {
+                const matchCheck = isGorekkInvoiceMatchingTransaction(invoice, transaction);
+                if (!matchCheck.valid) {
+                    return NextResponse.json(
+                        { error: matchCheck.reason ?? 'Verifikasi invoice GOREKK tidak cocok.' },
+                        { status: 422 },
+                    );
+                }
+
+                const parsedPaidAt = invoice.paidAt ? new Date(invoice.paidAt) : new Date();
+                const safePaidAt = Number.isNaN(parsedPaidAt.getTime()) ? new Date() : parsedPaidAt;
+
                 const settlement = await settlePaidTransaction({
                     transaction,
                     gatewayRef: invoice.id,
-                    paidAt: invoice.paidAt ? new Date(invoice.paidAt) : new Date(),
+                    paidAt: safePaidAt,
                 });
 
                 await recordAdminAuditLog({

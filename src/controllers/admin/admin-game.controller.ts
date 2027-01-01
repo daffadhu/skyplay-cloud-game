@@ -124,6 +124,7 @@ export const AdminGameController = {
             metadata: {
                 slug: created.slug,
                 title: created.title,
+                tier: created.tier,
                 isPublished: created.isPublished,
                 sections: created.sections,
             },
@@ -183,6 +184,7 @@ export const AdminGameController = {
                 before: {
                     slug: existing.slug,
                     title: existing.title,
+                    tier: existing.tier,
                     isPublished: existing.isPublished,
                     sections: existing.sections,
                     sortOrder: existing.sortOrder,
@@ -190,6 +192,7 @@ export const AdminGameController = {
                 after: {
                     slug: result.updated.slug,
                     title: result.updated.title,
+                    tier: result.updated.tier,
                     isPublished: result.updated.isPublished,
                     sections: result.updated.sections,
                     sortOrder: result.updated.sortOrder,

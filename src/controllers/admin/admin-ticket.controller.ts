@@ -1,16 +1,8 @@
 import { NextResponse } from 'next/server';
 import { recordAdminAuditLog, requireAdminApi } from '@/lib/admin-auth';
 import { sendEmail } from '@/lib/email';
+import { escapeHtml } from '@/lib/html';
 import { replyTicketSchema, TicketModel, updateTicketStatusSchema } from '@/models/ticket.model';
-
-function escapeHtml(text: string): string {
-    return text
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
 
 export const AdminTicketController = {
     async list(request: Request): Promise<NextResponse> {

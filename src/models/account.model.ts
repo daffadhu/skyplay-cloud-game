@@ -97,6 +97,10 @@ export const AccountModel = {
         ]);
     },
 
+    async countFavorites(userId: string): Promise<number> {
+        return prisma.userFavorite.count({ where: { userId } });
+    },
+
     async addFavorite(userId: string, gameSlug: string): Promise<void> {
         await prisma.userFavorite.upsert({
             where: { userId_gameSlug: { userId, gameSlug } },

@@ -1,24 +1,47 @@
 import type { Game, Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { GAME_GENRES, GAME_SECTIONS } from '@/lib/game-slug';
+import { GAME_GENRES, GAME_SECTIONS, GAME_TIERS } from '@/lib/game-slug';
 
-const urlSchema = z.string().trim().url('URL gambar harus valid (https://...).');
+function isSafeHttpUrl(value: string): boolean {
+    try {
+        const parsed = new URL(value);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+        return false;
+    }
+}
+
+const urlSchema = z
+    .string()
+    .trim()
+    .refine(
+        (value) => /^\/(?!\/)/.test(value) || isSafeHttpUrl(value),
+        'URL gambar harus berupa path lokal (/...) atau URL valid (https://...).',
+    );
+
+const trailerUrlSchema = z
+    .string()
+    .trim()
+    .refine(
+        (value) => value === '' || isSafeHttpUrl(value),
+        'URL trailer harus menggunakan protokol http:// atau https://.',
+    );
 
 export const createGameSchema = z.object({
     title: z.string().trim().min(2, 'Judul minimal 2 karakter.').max(120),
     slug: z.string().trim().toLowerCase().optional(),
     steamAppId: z.number().int().positive().max(99999999).optional(),
     genres: z.array(z.enum(GAME_GENRES as [string, ...string[]])).min(1, 'Pilih minimal 1 genre.'),
-    releaseYear: z.number().int().min(1980).max(2035),
+    releaseYear: z.number().int().min(1975).max(2035),
     developer: z.string().trim().min(2, 'Developer minimal 2 karakter.').max(120),
-    tier: z.string().trim().min(2).max(40).default('Premium'),
+    tier: z.enum(GAME_TIERS).default('Premium'),
     summary: z.string().trim().min(10, 'Deskripsi minimal 10 karakter.').max(1000),
     heroImage: urlSchema.optional(),
     headerImage: urlSchema.optional(),
     coverImage: urlSchema.optional(),
     gameplayImage: urlSchema.optional(),
-    trailerUrl: z.string().trim().url('URL trailer tidak valid.').optional().or(z.literal('')),
+    trailerUrl: trailerUrlSchema.optional(),
     sections: z.array(z.enum(GAME_SECTIONS as [string, ...string[]])).default([]),
     isPublished: z.boolean().default(true),
     sortOrder: z.number().int().min(0).max(99999).default(0),
@@ -29,15 +52,15 @@ export const updateGameSchema = z.object({
     slug: z.string().trim().toLowerCase().optional(),
     steamAppId: z.number().int().positive().max(99999999).nullable().optional(),
     genres: z.array(z.enum(GAME_GENRES as [string, ...string[]])).min(1, 'Pilih minimal 1 genre.').optional(),
-    releaseYear: z.number().int().min(1980).max(2035).optional(),
+    releaseYear: z.number().int().min(1975).max(2035).optional(),
     developer: z.string().trim().min(2).max(120).optional(),
-    tier: z.string().trim().min(2).max(40).optional(),
+    tier: z.enum(GAME_TIERS).optional(),
     summary: z.string().trim().min(10).max(1000).optional(),
     heroImage: urlSchema.optional(),
     headerImage: urlSchema.optional(),
     coverImage: urlSchema.optional(),
     gameplayImage: urlSchema.optional(),
-    trailerUrl: z.string().trim().url('URL trailer tidak valid.').optional().or(z.literal('')).nullable(),
+    trailerUrl: trailerUrlSchema.optional().nullable(),
     sections: z.array(z.enum(GAME_SECTIONS as [string, ...string[]])).optional(),
     isPublished: z.boolean().optional(),
     sortOrder: z.number().int().min(0).max(99999).optional(),

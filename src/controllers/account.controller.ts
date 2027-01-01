@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
+import { checkRateLimit } from '@/lib/rate-limit';
 import { getServerSessionUser } from '@/lib/session';
 import { AccountModel, gameSlugSchema, sessionPreferenceSchema } from '@/models/account.model';
+
+const MAX_FAVORITES_PER_USER = 200;
 
 export const AccountController = {
     async getProfile(): Promise<NextResponse> {
@@ -34,6 +37,14 @@ export const AccountController = {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
+        const rate = await checkRateLimit('account:favorites', user.id, 60, 60);
+        if (!rate.allowed) {
+            return NextResponse.json(
+                { error: 'Terlalu banyak permintaan. Coba lagi sebentar lagi.' },
+                { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } },
+            );
+        }
+
         let body: unknown;
         try {
             body = await request.json();
@@ -46,6 +57,14 @@ export const AccountController = {
             return NextResponse.json({ error: 'Invalid game slug' }, { status: 400 });
         }
 
+        const currentCount = await AccountModel.countFavorites(user.id);
+        if (currentCount >= MAX_FAVORITES_PER_USER) {
+            return NextResponse.json(
+                { error: `Batas maksimal ${MAX_FAVORITES_PER_USER} game favorit tercapai.` },
+                { status: 400 },
+            );
+        }
+
         await AccountModel.addFavorite(user.id, parsed.data.slug);
         return NextResponse.json({ ok: true, slug: parsed.data.slug }, { status: 201 });
     },
@@ -56,8 +75,22 @@ export const AccountController = {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const normalizedSlug = decodeURIComponent(slug).trim();
-        if (!normalizedSlug) {
+        const rate = await checkRateLimit('account:favorites', user.id, 60, 60);
+        if (!rate.allowed) {
+            return NextResponse.json(
+                { error: 'Terlalu banyak permintaan. Coba lagi sebentar lagi.' },
+                { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } },
+            );
+        }
+
+        let normalizedSlug: string;
+        try {
+            normalizedSlug = decodeURIComponent(slug).trim();
+        } catch {
+            return NextResponse.json({ error: 'Invalid game slug encoding' }, { status: 400 });
+        }
+
+        if (!normalizedSlug || normalizedSlug.length > 120) {
             return NextResponse.json({ error: 'Invalid game slug' }, { status: 400 });
         }
 
@@ -69,6 +102,14 @@ export const AccountController = {
         const user = await getServerSessionUser();
         if (!user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const rate = await checkRateLimit('account:recent', user.id, 60, 60);
+        if (!rate.allowed) {
+            return NextResponse.json(
+                { error: 'Terlalu banyak permintaan. Coba lagi sebentar lagi.' },
+                { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } },
+            );
         }
 
         let body: unknown;
@@ -101,6 +142,14 @@ export const AccountController = {
         const user = await getServerSessionUser();
         if (!user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const rate = await checkRateLimit('account:preferences', user.id, 30, 60);
+        if (!rate.allowed) {
+            return NextResponse.json(
+                { error: 'Terlalu banyak permintaan. Coba lagi sebentar lagi.' },
+                { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } },
+            );
         }
 
         let body: unknown;

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { sendEmail } from '@/lib/email';
+import { escapeHtml } from '@/lib/html';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { getClientIp, getServerSessionUser } from '@/lib/session';
 import { createSupportTicketSchema, TicketModel } from '@/models/ticket.model';
@@ -37,11 +38,17 @@ export const SupportController = {
         });
 
         const adminEmail = process.env.SUPPORT_ADMIN_EMAIL || 'support@skyplaycloud.id';
+        const safeTicketId = escapeHtml(ticket.id);
+        const safeName = escapeHtml(parsed.data.name);
+        const safeEmail = escapeHtml(parsed.data.email);
+        const safeUserId = escapeHtml(sessionUser?.id ?? 'Guest');
+        const safeMessageHtml = escapeHtml(parsed.data.message).replaceAll('\n', '<br />');
+
         await sendEmail({
             to: adminEmail,
             subject: `[SkyPlay Support #${ticket.id}] Pesan baru dari ${parsed.data.name}`,
             text: `Tiket ID: ${ticket.id}\nNama: ${parsed.data.name}\nEmail: ${parsed.data.email}\nUser ID: ${sessionUser?.id ?? 'Guest'}\n\nPesan:\n${parsed.data.message}`,
-            html: `<p><strong>Tiket ID:</strong> ${ticket.id}</p><p><strong>Nama:</strong> ${parsed.data.name}</p><p><strong>Email:</strong> ${parsed.data.email}</p><p><strong>User ID:</strong> ${sessionUser?.id ?? 'Guest'}</p><hr /><p>${parsed.data.message.replaceAll('\n', '<br />')}</p>`,
+            html: `<p><strong>Tiket ID:</strong> ${safeTicketId}</p><p><strong>Nama:</strong> ${safeName}</p><p><strong>Email:</strong> ${safeEmail}</p><p><strong>User ID:</strong> ${safeUserId}</p><hr /><p>${safeMessageHtml}</p>`,
         }).catch((error: unknown) => {
             console.warn('[support] Failed sending admin notification email:', error);
         });

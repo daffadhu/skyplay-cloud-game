@@ -4,6 +4,7 @@ import {
     createGorekkShopeePayInvoice,
     getGorekkShopeePayInvoiceStatus,
     isGorekkConfigured,
+    isGorekkInvoiceMatchingTransaction,
     resolveGorekkImageUrl,
 } from '@/lib/gorekk';
 import { mapGorekkStatusToTransactionStatus, settlePaidTransaction } from '@/lib/payment-settlement';
@@ -14,6 +15,7 @@ import { PlanModel } from '@/models/plan.model';
 import { checkoutSchema, TransactionModel } from '@/models/transaction.model';
 
 const GOREKK_POLL_COOLDOWN_SECONDS = 7;
+const ALLOWED_QR_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
 export const CheckoutController = {
     async createInvoice(request: Request): Promise<NextResponse> {
@@ -50,7 +52,7 @@ export const CheckoutController = {
         if (!isGorekkConfigured()) {
             return NextResponse.json(
                 {
-                    error: 'Payment gateway GOREKK ShopeePay belum dikonfigurasi (GOREKK_API_KEY masih kosong di .env.local).',
+                    error: 'Layanan pembayaran sedang tidak tersedia. Silakan coba beberapa saat lagi.',
                     code: 'PAYMENT_NOT_CONFIGURED',
                 },
                 { status: 503 },
@@ -117,7 +119,10 @@ export const CheckoutController = {
         }
 
         if (transaction.status === 'PENDING' && transaction.gatewayRef && isGorekkConfigured()) {
-            const canPollUpstream = await redisAcquireLock('lock:gorekk:status-poll', GOREKK_POLL_COOLDOWN_SECONDS);
+            const canPollUpstream = await redisAcquireLock(
+                `lock:gorekk:status-poll:${transaction.orderId}`,
+                GOREKK_POLL_COOLDOWN_SECONDS,
+            );
             if (!canPollUpstream) {
                 return NextResponse.json({
                     orderId: transaction.orderId,
@@ -133,6 +138,19 @@ export const CheckoutController = {
                 const nextStatus = mapGorekkStatusToTransactionStatus(invoice.status);
 
                 if (nextStatus === 'PAID') {
+                    const matchCheck = isGorekkInvoiceMatchingTransaction(invoice, transaction);
+                    if (!matchCheck.valid) {
+                        console.warn('[checkout/status] Invoice mismatch rejected:', {
+                            orderId: transaction.orderId,
+                            gatewayRef: transaction.gatewayRef,
+                            reason: matchCheck.reason,
+                        });
+                        return NextResponse.json(
+                            { error: 'Verifikasi nominal atau order pembayaran tidak sesuai.' },
+                            { status: 422 },
+                        );
+                    }
+
                     const paidAt = invoice.paidAt ? new Date(invoice.paidAt) : new Date();
                     await settlePaidTransaction({
                         transaction,
@@ -221,13 +239,22 @@ export const CheckoutController = {
                 );
             }
 
-            const contentType = upstream.headers.get('content-type') ?? 'image/png';
+            const contentType = upstream.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
+            if (!ALLOWED_QR_IMAGE_TYPES.has(contentType)) {
+                return NextResponse.json(
+                    { error: 'Format gambar QRIS dari gateway tidak valid.' },
+                    { status: 502 },
+                );
+            }
+
             const imageBuffer = await upstream.arrayBuffer();
             return new NextResponse(imageBuffer, {
                 status: 200,
                 headers: {
                     'Content-Type': contentType,
                     'Cache-Control': 'no-store, max-age=0',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Content-Security-Policy': "default-src 'none'",
                 },
             });
         } catch (error: unknown) {
