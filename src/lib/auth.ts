@@ -4,8 +4,22 @@ import { nextCookies } from 'better-auth/next-js';
 import { prisma } from './prisma';
 import { redisDel, redisGet, redisGetAndDelete, redisIncrement, redisSet } from './redis';
 import { sendEmail } from './email';
+import { escapeHtml } from './html';
 
 const SESSION_PREFIX = 'auth:session:';
+
+function resolveAuthSecret(): string {
+    const secret = process.env.BETTER_AUTH_SECRET?.trim();
+    if (secret && secret.length >= 32) {
+        return secret;
+    }
+    if (process.env.NODE_ENV === 'production') {
+        throw new Error('BETTER_AUTH_SECRET wajib diisi minimal 32 karakter di lingkungan production.');
+    }
+    return secret && secret.length > 0
+        ? secret
+        : 'dev-only-insecure-secret-change-in-production-32ch';
+}
 
 const socialProviders: Record<string, { clientId: string; clientSecret: string }> = {
     google: {
@@ -23,7 +37,7 @@ if (process.env.FACEBOOK_CLIENT_ID && process.env.FACEBOOK_CLIENT_SECRET) {
 
 export const auth = betterAuth({
     baseURL: process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
-    secret: process.env.BETTER_AUTH_SECRET || 'dev-only-insecure-secret-change-in-production-32ch',
+    secret: resolveAuthSecret(),
     database: prismaAdapter(prisma, {
         provider: 'postgresql',
     }),
@@ -50,11 +64,13 @@ export const auth = betterAuth({
         enabled: true,
         minPasswordLength: 6,
         sendResetPassword: async ({ user, url }) => {
+            const safeName = escapeHtml(user.name);
+            const safeUrl = escapeHtml(url);
             await sendEmail({
                 to: user.email,
                 subject: 'Reset Password Akun SkyPlay Cloud',
                 text: `Halo ${user.name},\n\nKlik tautan berikut untuk mengatur ulang password akun SkyPlay Cloud kamu:\n${url}\n\nAbaikan email ini jika kamu tidak meminta reset password.`,
-                html: `<p>Halo <strong>${user.name}</strong>,</p><p>Klik tombol di bawah untuk mengatur ulang password akun SkyPlay Cloud kamu:</p><p><a href="${url}">Reset Password</a></p><p>Abaikan email ini jika kamu tidak meminta reset password.</p>`,
+                html: `<p>Halo <strong>${safeName}</strong>,</p><p>Klik tombol di bawah untuk mengatur ulang password akun SkyPlay Cloud kamu:</p><p><a href="${safeUrl}">Reset Password</a></p><p>Abaikan email ini jika kamu tidak meminta reset password.</p>`,
             });
         },
     },

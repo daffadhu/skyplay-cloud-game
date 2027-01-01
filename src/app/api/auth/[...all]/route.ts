@@ -11,6 +11,7 @@ const RATE_LIMITED_PATHS = new Set([
     '/api/auth/sign-up/email',
     '/api/auth/forget-password',
     '/api/auth/request-password-reset',
+    '/api/auth/reset-password',
 ]);
 
 export const GET = handler.GET;

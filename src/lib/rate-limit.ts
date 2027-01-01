@@ -11,7 +11,27 @@ interface MemoryBucket {
     expiresAt: number;
 }
 
+const MAX_MEMORY_BUCKETS = 10_000;
 const memoryBuckets = new Map<string, MemoryBucket>();
+
+function pruneMemoryBuckets(now: number): void {
+    for (const [bucketKey, bucket] of memoryBuckets) {
+        if (bucket.expiresAt <= now) {
+            memoryBuckets.delete(bucketKey);
+        }
+    }
+    if (memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
+        const overflow = memoryBuckets.size - MAX_MEMORY_BUCKETS + 1;
+        let removed = 0;
+        for (const bucketKey of memoryBuckets.keys()) {
+            memoryBuckets.delete(bucketKey);
+            removed += 1;
+            if (removed >= overflow) {
+                break;
+            }
+        }
+    }
+}
 
 export async function checkRateLimit(
     route: string,
@@ -28,7 +48,11 @@ export async function checkRateLimit(
             if (count === 1) {
                 await client.expire(key, windowSeconds);
             }
-            const ttl = await client.ttl(key);
+            let ttl = await client.ttl(key);
+            if (ttl === -1) {
+                await client.expire(key, windowSeconds);
+                ttl = windowSeconds;
+            }
             return {
                 allowed: count <= limit,
                 remaining: Math.max(0, limit - count),
@@ -42,6 +66,9 @@ export async function checkRateLimit(
     const now = Date.now();
     const existing = memoryBuckets.get(key);
     if (!existing || existing.expiresAt <= now) {
+        if (memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
+            pruneMemoryBuckets(now);
+        }
         memoryBuckets.set(key, { count: 1, expiresAt: now + windowSeconds * 1000 });
         return {
             allowed: true,

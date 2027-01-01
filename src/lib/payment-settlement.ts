@@ -36,57 +36,69 @@ export async function settlePaidTransaction(params: {
 
     const now = params.paidAt ?? new Date();
 
-    await prisma.$transaction(async (tx) => {
-        const updated = await tx.transaction.updateMany({
-            where: {
-                id: transaction.id,
-                status: { not: 'PAID' },
-            },
-            data: {
-                status: 'PAID',
-                paymentMethod: params.paymentMethod ?? transaction.paymentMethod ?? 'qris_shopeepay',
-                gatewayRef: params.gatewayRef ?? transaction.gatewayRef,
-                paidAt: now,
-            },
-        });
-
-        if (updated.count === 0) {
-            return;
-        }
-
-        const activeSubscription = await tx.subscription.findFirst({
-            where: {
-                userId: transaction.userId,
-                status: 'ACTIVE',
-                endsAt: { gt: now },
-            },
-            orderBy: { endsAt: 'desc' },
-        });
-
-        const durationMs = transaction.plan.durationDays * 24 * 60 * 60 * 1000;
-
-        if (activeSubscription) {
-            const extendedEndsAt = new Date(activeSubscription.endsAt.getTime() + durationMs);
-            await tx.subscription.update({
-                where: { id: activeSubscription.id },
+    try {
+        await prisma.$transaction(async (tx) => {
+            const updated = await tx.transaction.updateMany({
+                where: {
+                    id: transaction.id,
+                    status: { not: 'PAID' },
+                },
                 data: {
-                    planId: transaction.planId,
-                    endsAt: extendedEndsAt,
+                    status: 'PAID',
+                    paymentMethod: params.paymentMethod ?? transaction.paymentMethod ?? 'qris_shopeepay',
+                    gatewayRef: params.gatewayRef ?? transaction.gatewayRef,
+                    paidAt: now,
                 },
             });
-            return;
-        }
 
-        await tx.subscription.create({
-            data: {
-                userId: transaction.userId,
-                planId: transaction.planId,
-                status: 'ACTIVE',
-                startsAt: now,
-                endsAt: new Date(now.getTime() + durationMs),
-            },
+            if (updated.count === 0) {
+                return;
+            }
+
+            const activeSubscription = await tx.subscription.findFirst({
+                where: {
+                    userId: transaction.userId,
+                    status: 'ACTIVE',
+                    endsAt: { gt: now },
+                },
+                include: {
+                    plan: { select: { priceIdr: true } },
+                },
+                orderBy: { endsAt: 'desc' },
+            });
+
+            const durationMs = transaction.plan.durationDays * 24 * 60 * 60 * 1000;
+
+            if (activeSubscription) {
+                const extendedEndsAt = new Date(activeSubscription.endsAt.getTime() + durationMs);
+                const nextPlanId =
+                    transaction.plan.priceIdr >= activeSubscription.plan.priceIdr
+                        ? transaction.planId
+                        : activeSubscription.planId;
+                await tx.subscription.update({
+                    where: { id: activeSubscription.id },
+                    data: {
+                        planId: nextPlanId,
+                        endsAt: extendedEndsAt,
+                    },
+                });
+                return;
+            }
+
+            await tx.subscription.create({
+                data: {
+                    userId: transaction.userId,
+                    planId: transaction.planId,
+                    status: 'ACTIVE',
+                    startsAt: now,
+                    endsAt: new Date(now.getTime() + durationMs),
+                },
+            });
         });
-    });
+    } catch (error: unknown) {
+        await redisDel(lockKey);
+        throw error;
+    }
 
     await redisDel(`cache:sub:${transaction.userId}`);
     return { idempotent: false };

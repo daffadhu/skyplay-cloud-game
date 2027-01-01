@@ -290,9 +290,28 @@ export async function cancelGorekkShopeePayInvoice(invoiceId: string): Promise<G
     };
 }
 
+export function isGorekkInvoiceMatchingTransaction(
+    invoice: GorekkInvoiceDetail,
+    transaction: { orderId: string; amountIdr: number },
+): { valid: boolean; reason?: string } {
+    if (invoice.orderId && invoice.orderId !== transaction.orderId) {
+        return { valid: false, reason: 'Order ID invoice GOREKK tidak cocok dengan transaksi.' };
+    }
+    const effectiveAmount = Math.max(invoice.amount, invoice.expectedAmount);
+    if (effectiveAmount < transaction.amountIdr) {
+        return { valid: false, reason: 'Nominal pembayaran GOREKK lebih kecil dari nominal transaksi.' };
+    }
+    return { valid: true };
+}
+
 export function verifyGorekkWebhookSignature(rawBody: string, signatureHeader: string | undefined): boolean {
     const secret = process.env.GOREKK_WEBHOOK_SECRET?.trim();
     if (!secret) {
+        if (process.env.NODE_ENV === 'production') {
+            console.error('[gorekk] GOREKK_WEBHOOK_SECRET is not set in production; rejecting webhook');
+            return false;
+        }
+        console.warn('[gorekk] GOREKK_WEBHOOK_SECRET is not set; skipping HMAC verification in development');
         return true;
     }
 

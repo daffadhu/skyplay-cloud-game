@@ -27,10 +27,8 @@ export default async function AdminLayout({ children }: { children: ReactNode })
                         Akses Khusus Administrator
                     </h1>
                     <p className="mt-3 text-sm leading-relaxed" style={{ color: 'var(--adm-muted)' }}>
-                        Akun <span className="font-mono-tech">{sessionUser.email}</span> tidak memiliki role{' '}
-                        <span className="font-mono-tech">ADMIN</span>. Set <span className="font-mono-tech">ADMIN_EMAIL</span>{' '}
-                        di <span className="font-mono-tech">.env.local</span> lalu jalankan{' '}
-                        <span className="font-mono-tech">npm run db:seed</span> untuk promosi akun.
+                        Akun <span className="font-mono-tech">{sessionUser.email}</span> tidak memiliki izin
+                        untuk mengakses panel administrator. Hubungi administrator jika Anda merasa ini kesalahan.
                     </p>
                     <div className="mt-6 flex items-center gap-3">
                         <Link

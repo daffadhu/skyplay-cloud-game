@@ -8,7 +8,14 @@ export interface ActivePlanRecord {
     isActive: boolean;
 }
 
-const DEFAULT_SHARD_APP_IDS = [1091500, 2358720, 1245620, 1551360, 2651280, 271590];
+const DEFAULT_SHARD_IMAGES = [
+    '/games-media/pc/og-gta3.jpg',
+    '/games-media/pc/og-san-andreas-art.jpg',
+    '/games-media/pc/og-vice-city.jpg',
+    '/games-media/pc/og-gta4-art.jpg',
+    '/games-media/pc/og-minecraft.jpg',
+    '/games-media/pc/og-pes-2011-art.jpg',
+];
 
 export function formatPlanPriceIdr(amount: number): string {
     return `Rp ${new Intl.NumberFormat('id-ID').format(amount)}`;
@@ -73,7 +80,7 @@ export function mapDbPlanToPricingPlan(plan: ActivePlanRecord): PricingPlan {
         formattedPrice,
         description: `${durationText} of full Premium cloud gaming access across all supported devices.`,
         recommended: false,
-        shardAppIds: DEFAULT_SHARD_APP_IDS,
+        shardImages: DEFAULT_SHARD_IMAGES,
         features: [
             'Full access to the Premium AAA game catalog',
             'Cloud gaming with zero local installation',

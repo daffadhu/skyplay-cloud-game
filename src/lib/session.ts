@@ -55,13 +55,24 @@ export async function getServerSessionUser(): Promise<ServerSessionUser | undefi
 }
 
 export function getClientIp(request: Request): string {
+    const cfConnectingIp = request.headers.get('cf-connecting-ip')?.trim();
+    if (cfConnectingIp) {
+        return cfConnectingIp;
+    }
+    const realIp = request.headers.get('x-real-ip')?.trim();
+    if (realIp) {
+        return realIp;
+    }
     const forwardedFor = request.headers.get('x-forwarded-for');
     if (forwardedFor) {
-        return forwardedFor.split(',')[0].trim();
-    }
-    const realIp = request.headers.get('x-real-ip');
-    if (realIp) {
-        return realIp.trim();
+        const parts = forwardedFor
+            .split(',')
+            .map((part) => part.trim())
+            .filter((part) => part.length > 0);
+        const trustedProxyHop = parts[parts.length - 1];
+        if (trustedProxyHop) {
+            return trustedProxyHop;
+        }
     }
     return 'unknown';
 }
