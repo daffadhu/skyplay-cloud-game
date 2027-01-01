@@ -3,7 +3,7 @@ import type { Game } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { redisDel, redisGet, redisSet } from '@/lib/redis';
 import { GAMES_CATALOG, type GameGenre, type GameItem } from '@/data/games.data';
-import { GAME_GENRES, GAME_SECTIONS, type GameSection } from '@/lib/game-slug';
+import { GAME_GENRES, GAME_SECTIONS, normalizeGameTier, type GameSection } from '@/lib/game-slug';
 
 const GAMES_CACHE_KEY = 'cache:games:active';
 const GAMES_CACHE_TTL_SECONDS = 300;
@@ -26,7 +26,7 @@ export function mapDbGameToItem(record: Game): GameItem {
         genres: genres.length > 0 ? genres : ['Action'],
         releaseYear: record.releaseYear,
         developer: record.developer,
-        tier: 'Premium',
+        tier: normalizeGameTier(record.tier),
         summary: record.summary,
         heroImage: record.heroImage,
         headerImage: record.headerImage,

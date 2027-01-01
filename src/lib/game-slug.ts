@@ -4,15 +4,33 @@ export type GameSection = 'hero' | 'featured' | 'popular' | 'recent';
 
 export const GAME_SECTIONS: readonly GameSection[] = ['hero', 'featured', 'popular', 'recent'];
 
+export const GAME_TIERS = ['Premium', 'Free'] as const;
+export type GameTier = (typeof GAME_TIERS)[number];
+
+export function normalizeGameTier(tier?: string): GameTier {
+    return tier?.trim().toLowerCase() === 'free' ? 'Free' : 'Premium';
+}
+
+export function isFreeGameTier(tier?: string): boolean {
+    return normalizeGameTier(tier) === 'Free';
+}
+
 export const GAME_GENRES: readonly GameGenre[] = [
     'Action',
-    'RPG',
     'Open World',
     'Adventure',
+    'Arcade',
+    'Fighting',
+    'Shooter',
+    'Platformer',
     'Racing',
+    'Sports',
+    'Puzzle',
+    'Strategy',
+    'Simulation',
+    'RPG',
     'Horror',
     'FPS',
-    'Sports',
 ];
 
 export const RESERVED_GAME_SLUGS: readonly string[] = [
