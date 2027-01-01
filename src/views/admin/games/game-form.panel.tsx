@@ -11,7 +11,13 @@ import {
     Warning,
 } from '@phosphor-icons/react';
 import { AdminExpandPanel } from '@/components/admin/admin.primitives';
-import { GAME_GENRES, GAME_SECTIONS, type GameSection } from '@/lib/game-slug';
+import {
+    GAME_GENRES,
+    GAME_SECTIONS,
+    GAME_TIERS,
+    normalizeGameTier,
+    type GameSection,
+} from '@/lib/game-slug';
 import type { GameGenre } from '@/data/games.data';
 import {
     GAME_BTN_PRIMARY_CLASS,
@@ -254,15 +260,20 @@ export function GameFormPanel({
 
                     <div className="lg:col-span-2">
                         <label htmlFor="game-tier" className={GAME_FIELD_LABEL_CLASS} style={{ color: 'var(--adm-muted)' }}>
-                            Tier
+                            Akses Tier
                         </label>
-                        <input
+                        <select
                             id="game-tier"
-                            type="text"
                             value={form.tier}
-                            onChange={(event) => setForm((prev) => ({ ...prev, tier: event.target.value }))}
+                            onChange={(event) => setForm((prev) => ({ ...prev, tier: normalizeGameTier(event.target.value) }))}
                             className={GAME_INPUT_CLASS}
-                        />
+                        >
+                            {GAME_TIERS.map((tierOption) => (
+                                <option key={tierOption} value={tierOption}>
+                                    {tierOption === 'Free' ? 'Free (Gratis)' : 'Premium (Wajib Plan)'}
+                                </option>
+                            ))}
+                        </select>
                     </div>
 
                     <div className="lg:col-span-2">

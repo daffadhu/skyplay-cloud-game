@@ -39,6 +39,7 @@ interface MeApiResponse {
 interface AccountContextValue {
     user: AccountUser | undefined;
     subscription: AccountSubscription | undefined;
+    hasPremiumAccess: boolean;
     sessionPreference: SessionPreference | undefined;
     favoriteSlugs: string[];
     recentSlugs: string[];
@@ -276,11 +277,18 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         [user],
     );
 
+    const hasPremiumAccess = Boolean(
+        user &&
+            (user.role === 'ADMIN' ||
+                (subscription && subscription.status === 'ACTIVE' && subscription.remainingDays > 0)),
+    );
+
     return (
         <AccountContext.Provider
             value={{
                 user,
                 subscription,
+                hasPremiumAccess,
                 sessionPreference,
                 favoriteSlugs,
                 recentSlugs,

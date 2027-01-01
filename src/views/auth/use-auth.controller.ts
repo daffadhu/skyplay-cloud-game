@@ -41,11 +41,38 @@ export const AUTH_MODE_COPY: Record<
     },
 };
 
+const RESET_PASSWORD_COPY = {
+    sideTitle: 'Set a new password',
+    cardTitle: 'Create new password',
+    subtitle: 'Enter a new password for your SkyPlay Cloud account.',
+    submitLabel: 'Update password',
+};
+
+function resolveSafeRedirectPath(rawRedirect: string | null): string | undefined {
+    if (!rawRedirect) {
+        return undefined;
+    }
+    const trimmed = rawRedirect.trim();
+    if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
+        return undefined;
+    }
+    try {
+        const parsed = new URL(trimmed, window.location.origin);
+        if (parsed.origin !== window.location.origin) {
+            return undefined;
+        }
+        return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+        return undefined;
+    }
+}
+
 export function useAuthController(mode: AuthMode) {
     const router = useRouter();
     const { refreshProfile } = useAccount();
 
     const [callbackUrl, setCallbackUrl] = useState('/dashboard');
+    const [resetToken, setResetToken] = useState<string | undefined>(undefined);
     const [activeSlideIndex, setActiveSlideIndex] = useState(0);
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
@@ -57,15 +84,30 @@ export function useAuthController(mode: AuthMode) {
     const [socialLoading, setSocialLoading] = useState<'google' | 'facebook' | undefined>(undefined);
     const [feedback, setFeedback] = useState<AuthFeedback | undefined>(undefined);
 
+    const isResetPassword = Boolean(resetToken) && (mode === 'forgot' || mode === 'login');
     const isRegister = mode === 'register';
-    const isForgot = mode === 'forgot';
+    const isForgot = mode === 'forgot' && !isResetPassword;
 
     useEffect(() => {
-        const redirectParam = new URLSearchParams(window.location.search).get('redirect');
-        if (redirectParam && redirectParam.startsWith('/')) {
-            setCallbackUrl(redirectParam);
+        const params = new URLSearchParams(window.location.search);
+        const safeRedirect = resolveSafeRedirectPath(params.get('redirect'));
+        if (safeRedirect) {
+            setCallbackUrl(safeRedirect);
         }
-    }, []);
+
+        const tokenParam = params.get('token')?.trim();
+        if (tokenParam && (mode === 'forgot' || mode === 'login')) {
+            setResetToken(tokenParam);
+        }
+
+        const errorParam = params.get('error')?.trim();
+        if (errorParam === 'INVALID_TOKEN') {
+            setFeedback({
+                tone: 'error',
+                text: 'Tautan reset password tidak valid atau sudah kedaluwarsa. Silakan minta tautan baru.',
+            });
+        }
+    }, [mode]);
 
     useEffect(() => {
         if (AUTH_BACKDROP_SLIDES.length <= 1) {
@@ -93,7 +135,7 @@ export function useAuthController(mode: AuthMode) {
         } catch {
             setFeedback({
                 tone: 'error',
-                text: `Gagal menghubungkan ke ${provider === 'google' ? 'Google' : 'Facebook'} OAuth. Pastikan kredensial OAuth sudah terisi di .env.local.`,
+                text: `Gagal menghubungkan ke ${provider === 'google' ? 'Google' : 'Facebook'} OAuth. Silakan coba lagi nanti.`,
             });
         } finally {
             setSocialLoading(undefined);
@@ -104,6 +146,47 @@ export function useAuthController(mode: AuthMode) {
         event.preventDefault();
         setFeedback(undefined);
 
+        if (isResetPassword && resetToken) {
+            if (password.length < 6) {
+                setFeedback({ tone: 'error', text: 'Password baru minimal 6 karakter.' });
+                return;
+            }
+            if (password !== confirmPassword) {
+                setFeedback({ tone: 'error', text: 'Konfirmasi password tidak cocok.' });
+                return;
+            }
+            setSubmitting(true);
+            try {
+                const result = await authClient.resetPassword({
+                    newPassword: password,
+                    token: resetToken,
+                });
+                if (result?.error) {
+                    setFeedback({
+                        tone: 'error',
+                        text: result.error.message || 'Gagal mengatur ulang password. Tautan mungkin sudah kedaluwarsa.',
+                    });
+                    return;
+                }
+                setResetToken(undefined);
+                setPassword('');
+                setConfirmPassword('');
+                setFeedback({
+                    tone: 'info',
+                    text: 'Password berhasil diperbarui. Silakan login dengan password baru kamu.',
+                });
+                router.replace('/login');
+            } catch {
+                setFeedback({
+                    tone: 'error',
+                    text: 'Tidak dapat menghubungi server autentikasi. Coba lagi.',
+                });
+            } finally {
+                setSubmitting(false);
+            }
+            return;
+        }
+
         if (isForgot) {
             if (!email.includes('@')) {
                 setFeedback({ tone: 'error', text: 'Enter a valid email address to reset your password.' });
@@ -113,7 +196,7 @@ export function useAuthController(mode: AuthMode) {
             try {
                 const result = await authClient.requestPasswordReset({
                     email: email.trim(),
-                    redirectTo: `${window.location.origin}/login`,
+                    redirectTo: `${window.location.origin}/forgot`,
                 });
                 if (result?.error) {
                     setFeedback({
@@ -178,7 +261,7 @@ export function useAuthController(mode: AuthMode) {
         } catch {
             setFeedback({
                 tone: 'error',
-                text: 'Tidak dapat menghubungi server autentikasi. Pastikan database berjalan.',
+                text: 'Tidak dapat menghubungi server autentikasi. Silakan coba lagi.',
             });
         } finally {
             setSubmitting(false);
@@ -186,9 +269,10 @@ export function useAuthController(mode: AuthMode) {
     }
 
     return {
-        copy: AUTH_MODE_COPY[mode],
+        copy: isResetPassword ? RESET_PASSWORD_COPY : AUTH_MODE_COPY[mode],
         isRegister,
         isForgot,
+        isResetPassword,
         activeSlideIndex,
         setActiveSlideIndex,
         name,

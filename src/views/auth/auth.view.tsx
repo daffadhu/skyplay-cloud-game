@@ -27,7 +27,7 @@ export function AuthPage({ mode }: AuthPageProps) {
 
             <div className="relative z-10 flex w-full items-center justify-center px-4 py-10 sm:px-6 lg:px-10 lg:py-14">
                 <motion.div
-                    key={mode}
+                    key={auth.isResetPassword ? 'reset-password' : mode}
                     initial={{ opacity: 0, y: 18 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
@@ -80,24 +80,26 @@ export function AuthPage({ mode }: AuthPageProps) {
                             </div>
                         )}
 
-                        <div className="flex flex-col gap-1.5">
-                            <label
-                                htmlFor="auth-email"
-                                className="font-mono-tech text-[11px] font-semibold uppercase tracking-wider"
-                                style={{ color: 'var(--sp-text-muted)' }}
-                            >
-                                Email address
-                            </label>
-                            <input
-                                id="auth-email"
-                                type="email"
-                                value={auth.email}
-                                onChange={(event) => auth.setEmail(event.target.value)}
-                                placeholder="Email (Gmail or other)"
-                                autoComplete="email"
-                                className="sp-auth-input chamfer-sm min-h-12 px-3.5 text-sm"
-                            />
-                        </div>
+                        {!auth.isResetPassword && (
+                            <div className="flex flex-col gap-1.5">
+                                <label
+                                    htmlFor="auth-email"
+                                    className="font-mono-tech text-[11px] font-semibold uppercase tracking-wider"
+                                    style={{ color: 'var(--sp-text-muted)' }}
+                                >
+                                    Email address
+                                </label>
+                                <input
+                                    id="auth-email"
+                                    type="email"
+                                    value={auth.email}
+                                    onChange={(event) => auth.setEmail(event.target.value)}
+                                    placeholder="Email (Gmail or other)"
+                                    autoComplete="email"
+                                    className="sp-auth-input chamfer-sm min-h-12 px-3.5 text-sm"
+                                />
+                            </div>
+                        )}
 
                         {!auth.isForgot && (
                             <div className="flex flex-col gap-1.5">
@@ -106,7 +108,7 @@ export function AuthPage({ mode }: AuthPageProps) {
                                     className="font-mono-tech text-[11px] font-semibold uppercase tracking-wider"
                                     style={{ color: 'var(--sp-text-muted)' }}
                                 >
-                                    Password
+                                    {auth.isResetPassword ? 'New password' : 'Password'}
                                 </label>
                                 <div className="relative">
                                     <input
@@ -115,7 +117,7 @@ export function AuthPage({ mode }: AuthPageProps) {
                                         value={auth.password}
                                         onChange={(event) => auth.setPassword(event.target.value)}
                                         placeholder="At least 6 characters"
-                                        autoComplete={auth.isRegister ? 'new-password' : 'current-password'}
+                                        autoComplete={auth.isRegister || auth.isResetPassword ? 'new-password' : 'current-password'}
                                         className="sp-auth-input chamfer-sm min-h-12 w-full pr-12 pl-3.5 text-sm"
                                     />
                                     <button
@@ -135,7 +137,7 @@ export function AuthPage({ mode }: AuthPageProps) {
                             </div>
                         )}
 
-                        {auth.isRegister && (
+                        {(auth.isRegister || auth.isResetPassword) && (
                             <div className="flex flex-col gap-1.5">
                                 <label
                                     htmlFor="auth-confirm-password"
@@ -203,7 +205,7 @@ export function AuthPage({ mode }: AuthPageProps) {
                         </button>
                     </form>
 
-                    {!auth.isForgot && (
+                    {!auth.isForgot && !auth.isResetPassword && (
                         <AuthSocialButtons
                             disabled={isBusy}
                             socialLoading={auth.socialLoading}
@@ -216,13 +218,13 @@ export function AuthPage({ mode }: AuthPageProps) {
                         style={{ borderColor: 'var(--sp-border)', color: 'var(--sp-text-muted)' }}
                     >
                         <Link
-                            href={mode === 'login' ? '/register' : '/login'}
+                            href={mode === 'login' && !auth.isResetPassword ? '/register' : '/login'}
                             className="font-semibold hover:underline"
                             style={{ color: 'var(--sp-accent)' }}
                         >
-                            {mode === 'login' ? 'Create an account' : 'Back to login'}
+                            {mode === 'login' && !auth.isResetPassword ? 'Create an account' : 'Back to login'}
                         </Link>
-                        {mode === 'login' && (
+                        {mode === 'login' && !auth.isResetPassword && (
                             <Link
                                 href="/forgot"
                                 className="hover:underline"

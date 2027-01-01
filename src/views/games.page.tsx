@@ -198,7 +198,7 @@ export function GamesPage({ initialGames }: GamesPageProps) {
                             type="search"
                             value={query}
                             onChange={(event) => handleQueryChange(event.target.value)}
-                            placeholder="Type a game name, e.g. Elden Ring or FromSoftware..."
+                            placeholder="Type a game name, e.g. Grand Theft Auto, Minecraft, Metal Slug..."
                             className="sp-surface chamfer-sm min-h-12 w-full pr-4 pl-11 text-sm"
                             style={{ color: 'var(--sp-text)' }}
                         />

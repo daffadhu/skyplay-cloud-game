@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, CheckCircle, Minus, QrCode, WarningCircle } from '@phosphor-icons/react';
+import { Check, CheckCircle, Crown, Minus, QrCode, WarningCircle } from '@phosphor-icons/react';
 import { PRICING_PLANS, type PricingPlan } from '../data/games.data';
 import { mapDbPlanToPricingPlan, type ActivePlanRecord } from '../lib/plan-format';
 import { useAccount } from '../context/account.context';
@@ -13,8 +13,6 @@ import { QrisCheckoutModal, type CheckoutInvoiceSession } from '../components/ui
 interface PricingPageProps {
     initialPlans?: ActivePlanRecord[];
 }
-
-const STEAM_CDN = 'https://cdn.cloudflare.steamstatic.com/steam/apps';
 
 interface ComparisonRow {
     feature: string;
@@ -47,7 +45,7 @@ interface CheckoutApiResponse {
 
 export function PricingPage({ initialPlans }: PricingPageProps) {
     const router = useRouter();
-    const { user, refreshProfile } = useAccount();
+    const { user, subscription, refreshProfile } = useAccount();
     const { playCue } = useSound();
     const [plans, setPlans] = useState<PricingPlan[]>(() =>
         initialPlans !== undefined
@@ -159,6 +157,38 @@ export function PricingPage({ initialPlans }: PricingPageProps) {
                 </p>
             </div>
 
+            {subscription && (
+                <div
+                    role="status"
+                    className="sp-panel chamfer-md mt-8 flex flex-col justify-between gap-4 border p-5 sm:flex-row sm:items-center"
+                    style={{ borderColor: 'var(--sp-success)' }}
+                >
+                    <div className="flex items-start gap-3">
+                        <Crown size={24} weight="bold" style={{ color: 'var(--sp-success)' }} aria-hidden="true" />
+                        <div>
+                            <p className="font-display text-base" style={{ color: 'var(--sp-text)' }}>
+                                SkyPlay Premium Aktif: {subscription.planName} ({subscription.remainingDays} hari tersisa)
+                            </p>
+                            <p className="mt-1 text-xs" style={{ color: 'var(--sp-text-muted)' }}>
+                                Aktif sampai{' '}
+                                {new Date(subscription.endsAt).toLocaleDateString('id-ID', {
+                                    day: 'numeric',
+                                    month: 'short',
+                                    year: 'numeric',
+                                })}
+                                . Membeli paket lagi akan otomatis memperpanjang masa aktif kamu.
+                            </p>
+                        </div>
+                    </div>
+                    <Link
+                        href="/games"
+                        className="sp-btn-outline chamfer-sm inline-flex min-h-11 shrink-0 items-center px-5 text-xs"
+                    >
+                        Mainkan Game
+                    </Link>
+                </div>
+            )}
+
             {selectedPlan && (
                 <div
                     role={checkoutError ? 'alert' : 'status'}
@@ -231,12 +261,12 @@ export function PricingPage({ initialPlans }: PricingPageProps) {
                             className="sp-plan-card group flex flex-col"
                         >
                             <div className="sp-plan-shards" aria-hidden="true">
-                                {plan.shardAppIds.map((appId) => (
+                                {plan.shardImages.map((imageUrl, idx) => (
                                     <i
-                                        key={`${plan.id}-${appId}`}
+                                        key={`${plan.id}-${idx}`}
                                         className="sp-plan-shard"
                                         style={{
-                                            backgroundImage: `url(${STEAM_CDN}/${appId}/header.jpg)`,
+                                            backgroundImage: `url(${imageUrl})`,
                                         }}
                                     />
                                 ))}
@@ -293,7 +323,9 @@ export function PricingPage({ initialPlans }: PricingPageProps) {
                                     onClick={() => void handleChoosePlan(plan)}
                                     className={`${isHighlighted ? 'sp-btn-primary' : 'sp-btn-outline'} chamfer-sm mt-8 flex min-h-12 w-full items-center justify-center px-5 text-xs disabled:opacity-60`}
                                 >
-                                    {isProcessing ? 'Processing...' : `Choose ${plan.name}`}
+                                    {isProcessing
+                                        ? 'Processing...'
+                                        : (subscription ? `Extend with ${plan.name}` : `Choose ${plan.name}`)}
                                 </button>
                             </div>
                         </article>

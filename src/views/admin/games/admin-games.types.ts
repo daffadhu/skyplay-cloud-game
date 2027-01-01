@@ -1,4 +1,10 @@
-import { GAME_GENRES, GAME_SECTIONS, type GameSection } from '@/lib/game-slug';
+import {
+    GAME_GENRES,
+    GAME_SECTIONS,
+    normalizeGameTier,
+    type GameSection,
+    type GameTier,
+} from '@/lib/game-slug';
 import type { GameGenre } from '@/data/games.data';
 
 export interface AdminGameRecord {
@@ -10,7 +16,7 @@ export interface AdminGameRecord {
     genres: string[];
     releaseYear: number;
     developer: string;
-    tier: string;
+    tier: GameTier;
     summary: string;
     heroImage: string;
     headerImage: string;
@@ -42,7 +48,7 @@ export interface GameFormState {
     steamAppId: string;
     developer: string;
     releaseYear: string;
-    tier: string;
+    tier: GameTier;
     summary: string;
     genres: GameGenre[];
     sections: GameSection[];
@@ -112,7 +118,7 @@ export function gameToFormState(game: AdminGameRecord): GameFormState {
         steamAppId: game.steamAppId ? String(game.steamAppId) : '',
         developer: game.developer,
         releaseYear: String(game.releaseYear),
-        tier: game.tier,
+        tier: normalizeGameTier(game.tier),
         summary: game.summary,
         genres: game.genres.filter((item): item is GameGenre =>
             (GAME_GENRES as readonly string[]).includes(item),

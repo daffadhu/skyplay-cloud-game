@@ -3,11 +3,12 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, Heart, Play } from '@phosphor-icons/react';
+import { ArrowLeft, Heart, LockKey, Play } from '@phosphor-icons/react';
 import { findGameBySlug, GAMES_CATALOG, type GameItem } from '../data/games.data';
+import { isFreeGameTier } from '../lib/game-slug';
 import { useAccount } from '../context/account.context';
 import { GameCard } from '../components/ui/game.card';
-import { SessionModal } from '../components/ui/session.modal';
+import { GamePlayerModal } from '../components/ui/game.player.modal';
 
 interface GameDetailPageProps {
     game?: GameItem;
@@ -18,8 +19,8 @@ export function GameDetailPage({ game: initialGame, relatedGames: initialRelated
     const params = useParams<{ slug: string }>();
     const slug = typeof params?.slug === 'string' ? params.slug : undefined;
     const game = initialGame ?? (slug ? findGameBySlug(slug) : undefined);
-    const { favoriteSlugs, toggleFavorite, recordRecent } = useAccount();
-    const [modalGame, setModalGame] = useState<GameItem | undefined>(undefined);
+    const { hasPremiumAccess, favoriteSlugs, toggleFavorite, recordRecent } = useAccount();
+    const [playingGame, setPlayingGame] = useState<GameItem | undefined>(undefined);
 
     useEffect(() => {
         if (game) {
@@ -47,6 +48,8 @@ export function GameDetailPage({ game: initialGame, relatedGames: initialRelated
     }
 
     const isFavorite = favoriteSlugs.includes(game.slug);
+    const isFreeGame = isFreeGameTier(game.tier);
+    const canPlay = isFreeGame || hasPremiumAccess;
     const relatedGames = initialRelatedGames ?? GAMES_CATALOG.filter(
         (item) => item.slug !== game.slug && item.genres.some((genre) => game.genres.includes(genre)),
     ).slice(0, 6);
@@ -118,11 +121,20 @@ export function GameDetailPage({ game: initialGame, relatedGames: initialRelated
                         <div className="mt-7 flex flex-wrap gap-3">
                             <button
                                 type="button"
-                                onClick={() => setModalGame(game)}
+                                onClick={() => setPlayingGame(game)}
                                 className="sp-btn-primary chamfer-sm flex min-h-12 items-center gap-2 px-6 text-xs"
                             >
-                                <Play size={16} weight="fill" aria-hidden="true" />
-                                <span>Play Now</span>
+                                {canPlay ? (
+                                    <>
+                                        <Play size={16} weight="fill" aria-hidden="true" />
+                                        <span>{isFreeGame && !hasPremiumAccess ? 'Play Free' : 'Play Now'}</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <LockKey size={16} weight="bold" aria-hidden="true" />
+                                        <span>Unlock with Premium</span>
+                                    </>
+                                )}
                             </button>
                             <button
                                 type="button"
@@ -151,7 +163,7 @@ export function GameDetailPage({ game: initialGame, relatedGames: initialRelated
                 </section>
             )}
 
-            <SessionModal game={modalGame} onClose={() => setModalGame(undefined)} />
+            <GamePlayerModal game={playingGame} onClose={() => setPlayingGame(undefined)} />
         </div>
     );
 }

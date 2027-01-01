@@ -18,7 +18,7 @@ import {
     AdminTableSkeleton,
 } from '@/components/admin/admin.primitives';
 import { StatusBadge } from '@/components/admin/status.badge';
-import { GAME_SECTIONS, type GameSection } from '@/lib/game-slug';
+import { GAME_SECTIONS, isFreeGameTier, type GameSection } from '@/lib/game-slug';
 import {
     SECTION_LABELS,
     STATUS_TABS,
@@ -156,7 +156,25 @@ export function GameTable({
                                                 style={{ borderColor: 'var(--adm-border)' }}
                                             />
                                             <div className="min-w-0">
-                                                <p className="truncate font-semibold">{game.title}</p>
+                                                <div className="flex items-center gap-1.5">
+                                                    <p className="truncate font-semibold">{game.title}</p>
+                                                    <span
+                                                        className="shrink-0 rounded px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold uppercase"
+                                                        style={
+                                                            isFreeGameTier(game.tier)
+                                                                ? {
+                                                                      backgroundColor: 'var(--adm-success-bg)',
+                                                                      color: 'var(--adm-success)',
+                                                                  }
+                                                                : {
+                                                                      backgroundColor: 'var(--adm-accent-soft, rgba(56, 189, 248, 0.14))',
+                                                                      color: 'var(--adm-accent)',
+                                                                  }
+                                                        }
+                                                    >
+                                                        {isFreeGameTier(game.tier) ? 'Free' : 'Premium'}
+                                                    </span>
+                                                </div>
                                                 <p className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--adm-muted)' }}>
                                                     {game.developer} · {game.releaseYear}
                                                     {game.steamAppId ? ` · Steam #${game.steamAppId}` : ''}

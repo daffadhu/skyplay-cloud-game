@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import Link from 'next/link';
 import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
-import { Heart, Play } from '@phosphor-icons/react';
+import { Heart, LockKey, Play } from '@phosphor-icons/react';
 import type { GameItem } from '../../data/games.data';
+import { isFreeGameTier } from '../../lib/game-slug';
 import { useAccount } from '../../context/account.context';
 import { useSound } from '../../context/sound.context';
 import { GameVideoPreview } from './game.video.preview';
@@ -16,9 +17,11 @@ interface GameCardProps {
 }
 
 export function GameCard({ game, compact = false, onQuickPlay }: GameCardProps) {
-    const { favoriteSlugs, toggleFavorite } = useAccount();
+    const { hasPremiumAccess, favoriteSlugs, toggleFavorite } = useAccount();
     const { playCue } = useSound();
     const isFavorite = favoriteSlugs.includes(game.slug);
+    const isFreeGame = isFreeGameTier(game.tier);
+    const canPlay = isFreeGame || hasPremiumAccess;
 
     const cardRef = useRef<HTMLDivElement>(undefined as unknown as HTMLDivElement);
     const hoverTimerRef = useRef<number | undefined>(undefined);
@@ -114,7 +117,11 @@ export function GameCard({ game, compact = false, onQuickPlay }: GameCardProps) 
                         <div className="absolute right-3 bottom-3 left-3 flex items-end justify-between gap-2">
                             <span
                                 className="chamfer-sm px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase tracking-wider"
-                                style={{ backgroundColor: 'var(--sp-accent)', color: 'var(--sp-accent-ink)' }}
+                                style={
+                                    !showVideo && isFreeGame
+                                        ? { backgroundColor: 'var(--sp-success)', color: '#050811' }
+                                        : { backgroundColor: 'var(--sp-accent)', color: 'var(--sp-accent-ink)' }
+                                }
                             >
                                 {showVideo ? 'Trailer' : game.tier}
                             </span>
@@ -132,11 +139,20 @@ export function GameCard({ game, compact = false, onQuickPlay }: GameCardProps) 
                             playCue('open');
                             onQuickPlay(game);
                         }}
-                        aria-label={`Quick play ${game.title}`}
+                        aria-label={canPlay ? `Quick play ${game.title}` : `Unlock ${game.title} with Premium`}
                         className="sp-btn-primary chamfer-sm absolute top-2.5 left-2.5 flex h-10 items-center gap-1.5 px-2.5 text-[10px] opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100"
                     >
-                        <Play size={13} weight="fill" aria-hidden="true" />
-                        <span>Play</span>
+                        {canPlay ? (
+                            <>
+                                <Play size={13} weight="fill" aria-hidden="true" />
+                                <span>{isFreeGame && !hasPremiumAccess ? 'Play Free' : 'Play'}</span>
+                            </>
+                        ) : (
+                            <>
+                                <LockKey size={13} weight="bold" aria-hidden="true" />
+                                <span>Premium</span>
+                            </>
+                        )}
                     </button>
                 )}
 

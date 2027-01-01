@@ -11,7 +11,7 @@ import { GameCarouselSection } from '../components/sections/game.carousel.sectio
 import { SpotlightSliderSection } from '../components/sections/spotlight.slider.section';
 import { HowItWorksSection } from '../components/sections/how.it.works.section';
 import { ScrollRevealSection } from '../components/motion/scroll.reveal.section';
-import { SessionModal } from '../components/ui/session.modal';
+import { GamePlayerModal } from '../components/ui/game.player.modal';
 import { useAccount } from '../context/account.context';
 import {
     formatCompactPriceBadge,
@@ -25,22 +25,20 @@ interface HomePageProps {
     games?: GameItem[];
 }
 
-const STEAM_CDN = 'https://cdn.cloudflare.steamstatic.com/steam/apps';
-
 const PRIMARY_SPOTLIGHT_SLUGS = [
-    'cyberpunk-2077',
-    'elden-ring',
-    'red-dead-redemption-2',
-    'black-myth-wukong',
-    'grand-theft-auto-v',
+    'san-andreas',
+    'vice-city',
+    'gta4',
+    'minecraft',
+    'pes-2011',
 ];
 
 const SECONDARY_SPOTLIGHT_SLUGS = [
-    'god-of-war-ragnarok',
-    'marvels-spider-man-2',
-    'the-witcher-3-wild-hunt',
-    'resident-evil-4',
-    'ghost-of-tsushima',
+    'pes-2011',
+    'gta3',
+    'simpsons',
+    'metal-slug-3',
+    'street-fighter-ii-champion-edition',
 ];
 
 function pickSpotlightGames(catalog: GameItem[], preferredSlugs: string[], fallbackStart: number): GameItem[] {
@@ -55,11 +53,11 @@ function pickSpotlightGames(catalog: GameItem[], preferredSlugs: string[], fallb
     return pool.slice(fallbackStart, fallbackStart + 5);
 }
 
-const PROMO_STRIP_APPS = [
-    { appId: 1091500, title: 'Cyberpunk 2077' },
-    { appId: 2358720, title: 'Black Myth: Wukong' },
-    { appId: 2322010, title: 'God of War Ragnarok' },
-    { appId: 1145360, title: 'Hades' },
+const PROMO_STRIP_GAMES = [
+    { image: '/games-media/pc/og-san-andreas-art.jpg', title: 'Grand Theft Auto: San Andreas' },
+    { image: '/games-media/pc/og-vice-city.jpg', title: 'Grand Theft Auto: Vice City' },
+    { image: '/games-media/pc/og-minecraft.jpg', title: 'Minecraft' },
+    { image: '/games-media/pc/og-pes-2011-art.jpg', title: 'Pro Evolution Soccer 2011' },
 ];
 
 export function HomePage({ activePlans, games }: HomePageProps) {
@@ -71,7 +69,7 @@ export function HomePage({ activePlans, games }: HomePageProps) {
     const secondarySpotlightGames = pickSpotlightGames(catalog, SECONDARY_SPOTLIGHT_SLUGS, 5);
 
     const { recordRecent } = useAccount();
-    const [modalGame, setModalGame] = useState<GameItem | undefined>(undefined);
+    const [playingGame, setPlayingGame] = useState<GameItem | undefined>(undefined);
 
     const lowestPlan = activePlans && activePlans.length > 0 ? activePlans[0] : undefined;
     const startingPriceBadge = lowestPlan ? formatCompactPriceBadge(lowestPlan) : 'RP 30K/DAY';
@@ -81,7 +79,7 @@ export function HomePage({ activePlans, games }: HomePageProps) {
 
     function handlePlayPreview(game: GameItem): void {
         recordRecent(game.slug);
-        setModalGame(game);
+        setPlayingGame(game);
     }
 
     return (
@@ -110,8 +108,8 @@ export function HomePage({ activePlans, games }: HomePageProps) {
                             </div>
                             <div className="chamfer-md overflow-hidden border" style={{ borderColor: 'var(--sp-border)' }}>
                                 <img
-                                    src={`${STEAM_CDN}/1245620/library_hero.jpg`}
-                                    alt="Elden Ring on SkyPlay Cloud desktop view"
+                                    src="/games-media/pc/og-gta4-art.jpg"
+                                    alt="Grand Theft Auto IV on SkyPlay Cloud desktop view"
                                     width={1920}
                                     height={1080}
                                     loading="lazy"
@@ -119,14 +117,14 @@ export function HomePage({ activePlans, games }: HomePageProps) {
                                 />
                             </div>
                             <div className="mt-3 grid grid-cols-4 gap-2">
-                                {PROMO_STRIP_APPS.map((item) => (
+                                {PROMO_STRIP_GAMES.map((item) => (
                                     <div
-                                        key={item.appId}
+                                        key={item.title}
                                         className="chamfer-sm overflow-hidden border"
                                         style={{ borderColor: 'var(--sp-border)' }}
                                     >
                                         <img
-                                            src={`${STEAM_CDN}/${item.appId}/header.jpg`}
+                                            src={item.image}
                                             alt={item.title}
                                             width={460}
                                             height={215}
@@ -146,8 +144,8 @@ export function HomePage({ activePlans, games }: HomePageProps) {
                                 MOBILE SYNC
                             </div>
                             <img
-                                src={`${STEAM_CDN}/2358720/library_600x900.jpg`}
-                                alt="Black Myth: Wukong on mobile device"
+                                src="/games-media/pc/gta4-art.jpg"
+                                alt="Grand Theft Auto IV on mobile device"
                                 width={600}
                                 height={900}
                                 loading="lazy"
@@ -265,7 +263,7 @@ export function HomePage({ activePlans, games }: HomePageProps) {
                         >
                             <div className="relative aspect-[16/9] w-full">
                                 <img
-                                    src={`${STEAM_CDN}/${item.steamAppId}/header.jpg`}
+                                    src={item.image}
                                     alt={`${item.genre} genre`}
                                     width={460}
                                     height={215}
@@ -337,7 +335,7 @@ export function HomePage({ activePlans, games }: HomePageProps) {
                 </div>
             </ScrollRevealSection>
 
-            <SessionModal game={modalGame} onClose={() => setModalGame(undefined)} />
+            <GamePlayerModal game={playingGame} onClose={() => setPlayingGame(undefined)} />
         </>
     );
 }

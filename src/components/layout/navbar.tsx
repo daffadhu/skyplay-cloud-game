@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion';
-import { List, MagnifyingGlass, Moon, ShieldCheck, Sun, UserCircle, X } from '@phosphor-icons/react';
+import { Crown, List, MagnifyingGlass, Moon, ShieldCheck, Sun, UserCircle, X } from '@phosphor-icons/react';
 import { useTheme } from '../../context/theme.context';
 import { useAccount } from '../../context/account.context';
 import { QuickSearchModal } from '../ui/quick.search.modal';
@@ -24,7 +24,7 @@ const NAV_ITEMS: NavItem[] = [
 
 export function Navbar() {
     const { theme, toggleTheme } = useTheme();
-    const { user } = useAccount();
+    const { user, subscription } = useAccount();
     const pathname = usePathname() ?? '/';
     const [mobileOpen, setMobileOpen] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
@@ -238,12 +238,23 @@ export function Navbar() {
                         </Link>
                     )}
 
-                    <Link
-                        href="/pricing"
-                        className="sp-btn-primary chamfer-sm flex min-h-11 items-center px-5 text-xs"
-                    >
-                        Choose Plan
-                    </Link>
+                    {subscription ? (
+                        <Link
+                            href="/pricing"
+                            className="sp-btn-primary chamfer-sm flex min-h-11 items-center gap-2 px-4 text-xs"
+                            title={`${subscription.planName} · ${subscription.remainingDays} hari tersisa`}
+                        >
+                            <Crown size={15} weight="bold" aria-hidden="true" />
+                            <span>Premium · {subscription.remainingDays}d</span>
+                        </Link>
+                    ) : (
+                        <Link
+                            href="/pricing"
+                            className="sp-btn-primary chamfer-sm flex min-h-11 items-center px-5 text-xs"
+                        >
+                            Choose Plan
+                        </Link>
+                    )}
                 </div>
 
                 <div className="flex items-center gap-2 lg:hidden">
@@ -381,9 +392,14 @@ export function Navbar() {
                             </Link>
                             <Link
                                 href="/pricing"
-                                className="sp-btn-primary chamfer-sm flex min-h-11 items-center justify-center px-4 text-xs"
+                                className="sp-btn-primary chamfer-sm flex min-h-11 items-center justify-center gap-2 px-4 text-xs"
                             >
-                                View Pricing Plans
+                                {subscription && <Crown size={15} weight="bold" aria-hidden="true" />}
+                                <span>
+                                    {subscription
+                                        ? `Premium Aktif · ${subscription.remainingDays} Hari (Perpanjang)`
+                                        : 'View Pricing Plans'}
+                                </span>
                             </Link>
                         </div>
                     </motion.div>

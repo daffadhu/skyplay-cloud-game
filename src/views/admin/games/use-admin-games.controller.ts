@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
     buildSteamAssetUrls,
+    normalizeGameTier,
     slugifyGameTitle,
     validateGameSlug,
     type GameSection,
@@ -274,7 +275,7 @@ export function useAdminGamesController() {
                 steamAppId: Number.isFinite(parsedSteamId) ? parsedSteamId : (panelMode === 'edit' ? null : undefined),
                 developer: form.developer.trim(),
                 releaseYear: Number.parseInt(form.releaseYear, 10),
-                tier: form.tier.trim() || 'Premium',
+                tier: normalizeGameTier(form.tier),
                 summary: form.summary.trim(),
                 genres: form.genres,
                 sections: form.sections,
